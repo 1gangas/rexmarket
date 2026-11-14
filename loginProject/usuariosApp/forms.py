@@ -1,32 +1,19 @@
+import re
+from itertools import cycle
 from django import forms
-from usuariosApp.models import Producto
-from django.core.validators import RegexValidator
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import User
-from usuariosApp.models import Comentario
-import re
-from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
-from itertools import cycle
+from django.core.validators import RegexValidator
+
+from usuariosApp.models import Producto, Comentario, Sede
+
 
 class ProductoForm(forms.ModelForm):
     class Meta:
         model = Producto
-        fields = ['nombre', 'descripcion', 'precio', 'imagen', 'categoria']
+        fields = ['nombre', 'descripcion', 'precio', 'imagen', 'categoria', 'sede', 'acepta_envio']
 
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        # Clase CSS genérica para los campos
-        default_classes = 'form-control'
-        # Diccionario para definir clases específicas por campo
-        field_classes = {
-            'imagen': 'form-control-file',
-        }
-
-        for field_name, field in self.fields.items():
-            field.widget.attrs['class'] = field_classes.get(field_name, default_classes)
-
-    # Validación personalizada para imagen
     imagen = forms.ImageField(
         required=True,
         widget=forms.ClearableFileInput(attrs={'class': 'form-control-file'}),
@@ -36,7 +23,6 @@ class ProductoForm(forms.ModelForm):
         }
     )
 
-    # Validación personalizada para categoría
     categoria = forms.ChoiceField(
         choices=Producto.CATEGORIAS,
         required=True,
@@ -46,169 +32,174 @@ class ProductoForm(forms.ModelForm):
         }
     )
 
-    # Validación personalizada para precio
+    sede = forms.ModelChoiceField(
+        queryset=Sede.objects.filter(activa=True),
+        required=True,
+        empty_label="Selecciona la sede de entrega...",
+        widget=forms.Select(attrs={'class': 'form-control'}),
+        error_messages={
+            'required': 'Debes seleccionar una sede de INACAP para el producto.',
+        }
+    )
+
+    acepta_envio = forms.BooleanField(
+        required=False,
+        label="Acepto realizar envíos por encomienda a estudiantes de otras regiones",
+        widget=forms.CheckboxInput(attrs={'class': 'form-check-input'})
+    )
+
     precio = forms.CharField(
         max_length=20,
-        widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Precio'}),
+        widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Ej: 15.000'}),
         validators=[
             RegexValidator(
-                r'^\d{1,3}(?:[.,]\d{3})*(?:,\d+)?$',
-                'El precio debe ser un número válido (usa coma para los decimales y puntos para miles).'
+                r'^\$?\s*\d{1,3}(?:[.,]\d{3})*(?:,\d+)?$|^\d+$',
+                'El precio debe ser un número válido (ej. 15000 o 15.000).'
             )
         ]
     )
 
-    # Validación adicional para nombre
-    def clean_nombre(self):
-        nombre = self.cleaned_data.get('nombre')
-        if not nombre or len(nombre) < 3:
-            raise forms.ValidationError("El nombre del producto debe tener al menos 3 caracteres.")
-        if nombre[0] != nombre[0].upper():
-            raise forms.ValidationError("El nombre debe comenzar con una letra mayúscula.")
-        return nombre
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for field_name, field in self.fields.items():
+            if field_name == 'imagen':
+                field.widget.attrs.setdefault('class', 'form-control-file')
+            elif field_name == 'acepta_envio':
+                field.widget.attrs.setdefault('class', 'form-check-input')
+            else:
+                field.widget.attrs.setdefault('class', 'form-control')
 
-    # Validación adicional para descripción
+    def clean_nombre(self):
+        nombre = self.cleaned_data.get('nombre', '').strip()
+        if len(nombre) < 3:
+            raise ValidationError("El nombre del producto debe tener al menos 3 caracteres.")
+        return nombre[0].upper() + nombre[1:] if nombre else nombre
+
     def clean_descripcion(self):
-        descripcion = self.cleaned_data.get('descripcion')
-        if not descripcion or len(descripcion) < 10:
-            raise forms.ValidationError("La descripción debe tener al menos 10 caracteres.")
+        descripcion = self.cleaned_data.get('descripcion', '').strip()
+        if len(descripcion) < 10:
+            raise ValidationError("La descripción debe tener al menos 10 caracteres.")
         return descripcion
 
-    # Validación adicional para precio (ejemplo de lógica específica)
     def clean_precio(self):
-        precio = self.cleaned_data.get('precio')
-        # Reemplazar puntos y comas para validar numéricamente
+        precio = self.cleaned_data.get('precio', '').strip().replace('$', '').strip()
         precio_normalizado = precio.replace('.', '').replace(',', '.')
         try:
             precio_float = float(precio_normalizado)
             if precio_float <= 0:
-                raise forms.ValidationError("El precio debe ser un valor mayor que 0.")
+                raise ValidationError("El precio debe ser un valor mayor que 0.")
         except ValueError:
-            raise forms.ValidationError("El precio debe ser un número válido.")
+            raise ValidationError("El precio debe ser un número válido.")
         return precio
 
 
-
-def validar_rut(rut):
-    rut = rut.upper().strip() 
-    rut = rut.replace(".", "").replace("-", "")  
-    
+def validar_rut(rut: str) -> bool:
+    if not rut:
+        return False
+    rut = rut.upper().strip().replace(".", "").replace("-", "")
     if len(rut) < 2:
         return False
 
     cuerpo, dv = rut[:-1], rut[-1:]
+    if not cuerpo.isdigit():
+        return False
 
-    # Calcular el dígito verificador
     revertido = map(int, reversed(cuerpo))
-    factors = cycle(range(2, 8))  
+    factors = cycle(range(2, 8))
     s = sum(d * f for d, f in zip(revertido, factors))
-    
     res = (-s) % 11
-    
+
     if str(res) == dv:
         return True
-    elif dv == "K" and res == 10:
+    if dv == "K" and res == 10:
         return True
     return False
 
 
-# Formulario de registro personalizado en Django
 class CustomUserCreationForm(UserCreationForm):
+    region = forms.ChoiceField(
+        choices=[('', 'Selecciona tu región...')] + Sede.REGIONES_CHILE,
+        required=True,
+        label="Región",
+        error_messages={'required': 'Selecciona tu región.'}
+    )
+    sede = forms.ModelChoiceField(
+        queryset=Sede.objects.filter(activa=True),
+        required=True,
+        empty_label="Primero selecciona una región...",
+        label="Sede INACAP",
+        error_messages={'required': 'Selecciona tu sede de INACAP.'}
+    )
+
     class Meta:
         model = User
-        fields = ('email', 'first_name', 'last_name', 'username', 'password1', 'password2')
+        fields = ('email', 'first_name', 'last_name', 'username', 'region', 'sede', 'password1', 'password2')
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        for field in self.fields.values():
-            field.widget.attrs['class'] = 'form-control'
+        for field_name, field in self.fields.items():
+            if field_name in ('region', 'sede'):
+                field.widget.attrs['class'] = 'form-select'
+            else:
+                field.widget.attrs['class'] = 'form-control'
 
-    # Validación del username (RUT)
-    # Validación y Formateo del username (RUT)
     def clean_username(self):
         username = self.cleaned_data.get('username')
-
         if not username:
             return username
 
-        # 1. Limpiamos cualquier punto o guion extra que el usuario haya puesto
         rut_limpio = username.upper().replace(".", "").replace("-", "").strip()
-
-        # 2. Verificamos si es un RUT matemáticamente válido
-        if not self.validar_rut(rut_limpio):
+        if not validar_rut(rut_limpio):
             raise ValidationError("El RUT ingresado no es válido.")
 
-        # 3. Separamos el cuerpo del dígito verificador para forzar el formato exacto
         cuerpo = rut_limpio[:-1]
         dv = rut_limpio[-1]
         rut_formateado = f"{cuerpo}-{dv}"
 
-        # 4. Retornamos el RUT ya formateado (Ej: 12345678-9)
+        if User.objects.filter(username=rut_formateado).exists():
+            raise ValidationError("Ya existe una cuenta registrada con este RUT.")
+
         return rut_formateado
 
-    def validar_rut(self, rut: str) -> bool:
-        return validar_rut(rut)
-
-    # Validación del campo first_name
     def clean_first_name(self):
-        first_name = self.cleaned_data.get('first_name')
+        first_name = self.cleaned_data.get('first_name', '').strip()
         if not first_name:
-            raise ValidationError("Este campo es obligatorio.")
+            raise ValidationError("El nombre es obligatorio.")
+        return first_name.title()
 
-        # Verificar que la primera letra sea mayúscula
-        if first_name[0] != first_name[0].upper():
-            raise ValidationError("El nombre debe comenzar con una letra mayúscula.")
-
-        return first_name
-    
     def clean_last_name(self):
-        last_name = self.cleaned_data.get('last_name')
+        last_name = self.cleaned_data.get('last_name', '').strip()
         if not last_name:
-            raise ValidationError("Este campo es obligatorio.")
+            raise ValidationError("El apellido es obligatorio.")
+        return last_name.title()
 
-        # Verificar que la primera letra sea mayúscula
-        if last_name[0] != last_name[0].upper():
-            raise ValidationError("El apellido debe comenzar con una letra mayúscula.")
-
-        return last_name
-    
     def clean_email(self):
-        email = self.cleaned_data.get('email')
-        
+        email = self.cleaned_data.get('email', '').strip().lower()
         if not email:
-            raise ValidationError("Este campo es obligatorio.")
-        
-        # 1. Verificar el formato básico del email
-        if not re.match(r'^[\w\.-]+@[\w\.-]+\.\w+$', email):
-            raise ValidationError("El formato del email ingresado no es válido.")
-            
-        # 2. NUEVO: Verificar que sea correo institucional de INACAP
-        if not email.lower().endswith('@inacapmail.cl'):
-            raise ValidationError("Para registrarte en RexMarket debes usar tu correo institucional.")
-            
-        # 3. EXTRA PRO: Verificar que el correo no esté ya registrado en la base de datos
-        from django.contrib.auth.models import User
+            raise ValidationError("El correo electrónico es obligatorio.")
+
+        if not email.endswith('@inacapmail.cl'):
+            raise ValidationError("Para registrarte en RexMarket debes usar tu correo institucional (@inacapmail.cl).")
+
         if User.objects.filter(email=email).exists():
             raise ValidationError("Este correo institucional ya está registrado en el sistema.")
-        
+
         return email
 
     def clean(self):
-        # Llama a la validación original de Django primero
         cleaned_data = super().clean()
-        
-        # Obtenemos ambas contraseñas
         password = cleaned_data.get("password1")
         password_confirm = cleaned_data.get("password2")
+        region = cleaned_data.get("region")
+        sede = cleaned_data.get("sede")
 
-        # Verificamos si ambas fueron ingresadas y si son diferentes
         if password and password_confirm and password != password_confirm:
-            # Agregamos el error personalizado en español al segundo campo
             self.add_error('password2', "Las contraseñas no coinciden. Por favor, inténtalo de nuevo.")
 
+        if region and sede and sede.region != region:
+            self.add_error('sede', "La sede seleccionada no pertenece a la región indicada.")
+
         return cleaned_data
-
-
 
 
 class ComentarioForm(forms.ModelForm):
@@ -216,6 +207,6 @@ class ComentarioForm(forms.ModelForm):
         model = Comentario
         fields = ['comentario', 'valoracion']
         widgets = {
-            'comentario': forms.Textarea(attrs={'class': 'form-control', 'rows': 3}),
+            'comentario': forms.Textarea(attrs={'class': 'form-control', 'rows': 3, 'placeholder': 'Comparte tu opinión sobre este producto...'}),
             'valoracion': forms.NumberInput(attrs={'class': 'form-control', 'min': 1, 'max': 5}),
         }

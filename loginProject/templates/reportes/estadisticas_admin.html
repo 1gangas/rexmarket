@@ -1,0 +1,143 @@
+{% extends "base/base.html" %}
+
+{% block titulo %}Analítica y Ventas | RexMarket{% endblock %}
+
+{% block contenido %}
+<div class="container py-4">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
+        <div>
+            <h2 class="fw-bold mb-1"><i class="bi bi-graph-up-arrow text-success me-2"></i>Analítica y Rendimiento Nacional</h2>
+            <p class="text-muted mb-0">Métricas de rotación, ventas concretadas y recaudación por comisiones Transbank (2%).</p>
+        </div>
+
+        <form method="get" class="d-flex gap-2">
+            <select name="sede" class="form-select shadow-sm" onchange="this.form.submit()">
+                <option value="">Todas las Sedes (Vista Nacional)</option>
+                {% for s in sedes_activas %}
+                    <option value="{{ s.id }}" {% if sede_seleccionada == s.id|stringformat:"s" %}selected{% endif %}>
+                        {{ s.nombre }}
+                    </option>
+                {% endfor %}
+            </select>
+        </form>
+    </div>
+
+    <!-- TARJETAS KPI -->
+    <div class="row g-3 mb-4">
+        <div class="col-md-3 col-sm-6">
+            <div class="card border-0 shadow-sm rounded-4 h-100 border-start border-4 border-success">
+                <div class="card-body">
+                    <div class="text-muted small fw-bold text-uppercase">Productos Vendidos</div>
+                    <div class="display-6 fw-bolder text-dark my-1">{{ total_vendidos }}</div>
+                    <div class="small text-success">Tasa de conversión: <strong>{{ tasa_conversion }}%</strong></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-3 col-sm-6">
+            <div class="card border-0 shadow-sm rounded-4 h-100 border-start border-4 border-primary">
+                <div class="card-body">
+                    <div class="text-muted small fw-bold text-uppercase">Tiempo Promedio de Venta</div>
+                    <div class="fs-3 fw-bolder text-dark my-2">{{ tiempo_promedio_texto }}</div>
+                    <div class="small text-muted">Desde publicación hasta venta</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-3 col-sm-6">
+            <div class="card border-0 shadow-sm rounded-4 h-100 border-start border-4 border-warning">
+                <div class="card-body">
+                    <div class="text-muted small fw-bold text-uppercase">Ingresos Comisión (2%)</div>
+                    <div class="display-6 fw-bolder text-dark my-1">${{ total_comisiones }}</div>
+                    <div class="small text-muted">Recaudado vía Webpay Plus</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-3 col-sm-6">
+            <div class="card border-0 shadow-sm rounded-4 h-100 border-start border-4 border-info">
+                <div class="card-body">
+                    <div class="text-muted small fw-bold text-uppercase">Publicaciones Activas</div>
+                    <div class="display-6 fw-bolder text-dark my-1">{{ total_activos }}</div>
+                    <div class="small text-muted">Volumen publicado: <strong>${{ volumen_transado }}</strong></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- RANKING POR SEDES Y ÚLTIMAS COMISIONES -->
+    <div class="row g-4">
+        <div class="col-lg-6">
+            <div class="card border-0 shadow-sm rounded-4 h-100">
+                <div class="card-header bg-white border-0 pt-4 px-4">
+                    <h5 class="fw-bold mb-0"><i class="bi bi-building text-danger me-2"></i>Actividad por Sede INACAP</h5>
+                </div>
+                <div class="card-body px-4">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Sede</th>
+                                    <th class="text-center">Publicados</th>
+                                    <th class="text-center">Vendidos</th>
+                                    <th class="text-end">Comisiones</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for sede in ranking_sedes %}
+                                <tr>
+                                    <td class="fw-semibold">{{ sede.nombre }}</td>
+                                    <td class="text-center">{{ sede.publicados }}</td>
+                                    <td class="text-center"><span class="badge bg-success">{{ sede.vendidos }}</span></td>
+                                    <td class="text-end fw-bold text-dark">${{ sede.recaudado|default:0 }}</td>
+                                </tr>
+                                {% empty %}
+                                <tr>
+                                    <td colspan="4" class="text-center text-muted py-4">Aún no hay datos registrados por sede.</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-6">
+            <div class="card border-0 shadow-sm rounded-4 h-100">
+                <div class="card-header bg-white border-0 pt-4 px-4">
+                    <h5 class="fw-bold mb-0"><i class="bi bi-receipt text-primary me-2"></i>Últimas Comisiones Webpay (2%)</h5>
+                </div>
+                <div class="card-body px-4">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle small">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Orden</th>
+                                    <th>Producto</th>
+                                    <th>Sede</th>
+                                    <th class="text-end">Comisión</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for pago in ultimas_comisiones %}
+                                <tr>
+                                    <td class="text-muted">{{ pago.buy_order }}</td>
+                                    <td class="fw-semibold">{{ pago.producto.nombre }}</td>
+                                    <td>{{ pago.producto.sede.nombre|default:"-" }}</td>
+                                    <td class="text-end fw-bold text-success">+${{ pago.monto_comision }}</td>
+                                </tr>
+                                {% empty %}
+                                <tr>
+                                    <td colspan="4" class="text-center text-muted py-4">Aún no se registran pagos de comisión.</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

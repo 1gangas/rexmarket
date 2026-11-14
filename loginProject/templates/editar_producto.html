@@ -6,7 +6,6 @@
 
 {% block contenido %}
 <style>
-    /* Estilos para embellecer los campos renderizados por Django automáticamente */
     .django-form input[type="text"],
     .django-form input[type="number"],
     .django-form select,
@@ -22,6 +21,14 @@
         transition: all 0.3s ease;
     }
 
+    .django-form input:disabled {
+        background-color: #e9ecef;
+        color: #6c757d;
+        border-color: #dee2e6;
+        cursor: not-allowed;
+        font-weight: 600;
+    }
+
     .django-form input:focus,
     .django-form select:focus,
     .django-form textarea:focus {
@@ -31,7 +38,6 @@
         box-shadow: 0 0 0 0.25rem rgba(255, 140, 0, 0.25);
     }
 
-    /* Diseño especial para el input de tipo archivo (Imagen) */
     .django-form input[type="file"] {
         display: block;
         width: 100%;
@@ -63,7 +69,6 @@
         background-color: #e07b00;
     }
     
-    /* Estilizar los enlaces que Django genera para la imagen actual */
     .django-form a {
         color: #ff8c00;
         text-decoration: none;
@@ -80,7 +85,6 @@
         <div class="col-lg-7 col-md-9">
             <div class="card shadow-lg border-0 rounded-4">
                 
-                <!-- Cabecera con gradiente naranja (Mantiene la identidad visual) -->
                 <div class="card-header text-center text-white py-4 rounded-top-4" style="background: linear-gradient(135deg, #ff8c00, #ff5722);">
                     <h2 class="mb-1 fw-bold">Editar Producto</h2>
                     <p class="mb-0 text-white-50 small">{{ producto.nombre }}</p>
@@ -108,13 +112,15 @@
                             {% endfor %}
                         </div>
 
-                        <!-- Precio -->
+                        <!-- Precio (Bloqueado tras la publicación) -->
                         <div class="mb-4">
-                            <label for="{{ form.precio.id_for_label }}" class="form-label fw-bold text-secondary mb-2">Precio</label>
+                            <label for="{{ form.precio.id_for_label }}" class="form-label fw-bold text-secondary mb-2">
+                                <i class="bi bi-lock-fill text-warning me-1"></i>Precio (No editable)
+                            </label>
                             {{ form.precio }}
-                            {% for error in form.precio.errors %}
-                                <div class="text-danger small mt-1 fw-semibold"><i class="bi bi-exclamation-triangle-fill me-1"></i>{{ error }}</div>
-                            {% endfor %}
+                            <small class="form-text text-muted mt-1 d-block">
+                                {{ form.precio.help_text|default:"El precio se fija únicamente al crear el producto debido al pago de comisión del 2%." }}
+                            </small>
                         </div>
 
                         <!-- Imagen -->
@@ -134,10 +140,33 @@
                                 <div class="text-danger small mt-1 fw-semibold"><i class="bi bi-exclamation-triangle-fill me-1"></i>{{ error }}</div>
                             {% endfor %}
                         </div>
+
+                        <!-- Sede INACAP -->
+                        <div class="mb-4">
+                            <label for="{{ form.sede.id_for_label }}" class="form-label fw-bold text-secondary mb-2">
+                                <i class="bi bi-building me-1 text-danger"></i>Sede INACAP de Entrega
+                            </label>
+                            {{ form.sede }}
+                            {% for error in form.sede.errors %}
+                                <div class="text-danger small mt-1 fw-semibold"><i class="bi bi-exclamation-triangle-fill me-1"></i>{{ error }}</div>
+                            {% endfor %}
+                        </div>
+
+                        <!-- Opción de Envío Interregional -->
+                        <div class="mb-4 p-3 border rounded-3 bg-light">
+                            <div class="form-check form-switch">
+                                {{ form.acepta_envio }}
+                                <label class="form-check-label fw-bold text-dark ms-2" for="{{ form.acepta_envio.id_for_label }}">
+                                    <i class="bi bi-truck me-1 text-primary"></i>Acepto realizar envíos por encomienda a otras regiones
+                                </label>
+                            </div>
+                            <small class="text-muted d-block mt-1">
+                                Si lo activas, estudiantes de otras sedes de Chile podrán comprarte coordinando despacho (Starken, Chilexpress, etc.).
+                            </small>
+                        </div>
                         
                         <hr class="my-4 text-muted">
                         
-                        <!-- Botones de Acción Agrupados -->
                         <div class="d-flex flex-column flex-md-row gap-3">
                             <a href="{% url 'home' %}" class="btn btn-outline-secondary fw-semibold w-100 rounded-3">Inicio</a>
                             <a href="{% url 'detalle_producto' producto.id %}" class="btn btn-outline-secondary fw-semibold w-100 rounded-3">Cancelar</a>
@@ -149,16 +178,4 @@
         </div>
     </div>
 </div>
-
-<script>
-    const inputPrecio = document.getElementById('id_precio');
-    if (inputPrecio) {
-        inputPrecio.addEventListener('input', function() {
-            let valor = this.value.replace(/[^\d,]/g, '');
-            valor = valor.replace(/,/g, '');
-            valor = valor.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-            this.value = valor;
-        });
-    }
-</script>
 {% endblock %}

@@ -55,25 +55,29 @@
                     </div>
 
                     <!-- Alertas -->
-                    <div class="animate-stagger-3">
-                        {% if messages %}
-                            {% for message in messages %}
-                                <div class="alert alert-{{ message.tags }} alert-dismissible fade show border-0 shadow-sm" role="alert">
-                                    {% if message.tags == 'error' %}<i class="bi bi-exclamation-triangle-fill me-2"></i>
-                                    {% elif message.tags == 'success' %}<i class="bi bi-check-circle-fill me-2"></i>{% endif %}
-                                    {{ message }}
-                                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-                                </div>
-                            {% endfor %}
-                        {% endif %}
-
-                        {% if form.non_field_errors %}
-                            <div class="alert alert-danger alert-dismissible fade show border-0 shadow-sm" role="alert">
-                                <i class="bi bi-shield-x me-2"></i> RUT o contraseña incorrectos.
-                                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-                            </div>
-                        {% endif %}
-                    </div>
+<div class="animate-stagger-3">
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags }}{% endif %} alert-dismissible fade show border-0 shadow-sm" role="alert">
+                {% if message.tags == 'error' %}
+                    <i class="bi bi-shield-x me-2"></i>
+                {% elif message.tags == 'success' %}
+                    <i class="bi bi-check-circle-fill me-2"></i>
+                {% endif %}
+                
+                {{ message|safe }}
+                
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+            </div>
+        {% endfor %}
+    {% endif %}
+    {% if login_form.non_field_errors or form.non_field_errors %}
+        <div class="alert alert-danger alert-dismissible fade show border-0 shadow-sm" role="alert">
+            <i class="bi bi-shield-x me-2"></i> RUT o contraseña incorrectos.
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+    {% endif %}
+</div>
 
                     <!-- Formulario -->
                     <form method="post" class="needs-validation animate-stagger-4">
@@ -112,7 +116,7 @@
                         </div>
 
                         <!-- Botón Submit con efecto -->
-                        <button type="submit" class="btn btn-primary w-100 btn-lg rounded-pill fw-bold shadow-sm mb-4 login-btn position-relative overflow-hidden">
+                        <button type="submit" name="login_submit" class="btn btn-primary w-100 btn-lg rounded-pill fw-bold shadow-sm mb-4 login-btn position-relative overflow-hidden">
                             <span class="btn-text">Acceder <i class="bi bi-box-arrow-in-right ms-2"></i></span>
                         </button>
 

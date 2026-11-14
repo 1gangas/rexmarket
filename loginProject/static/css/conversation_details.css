@@ -1,137 +1,146 @@
-html, body {
-    height: 100%;
-    margin: 0;
-    overflow: hidden;  /* Evitar el scroll en la página */
+/* Bloquea el scroll de la página de fondo para que solo el chat tenga scroll */
+body {
+    overflow: hidden !important;
+    background-color: #d1d7db !important; 
 }
 
-/* Contenedor principal */
-.chat-container {
+/* Ocultar el footer solo en esta página */
+footer, .footer {
+    display: none !important;
+}
+
+/* CONTENEDOR PRINCIPAL FIX: Calcula la altura exacta respetando el Navbar */
+.chat-container-fullscreen {
+    position: fixed;
+    top: 65px; 
+    bottom: 0;
+    left: 0;
+    right: 0;
+    width: 100%;
+    height: calc(100vh - 65px) !important;
+    background-color: #e5ddd5;
+    background-image: url('https://www.transparenttextures.com/patterns/cubes.png');
     display: flex;
     flex-direction: column;
-    height: 100vh;
-    background-color: #e5ddd5;
-    margin: 0;
+    z-index: 1000;
+}
+
+/* Transparencia para contenedores padre de base.html */
+main, #contenido-principal, .pb-5 { 
+    background-color: transparent !important;
+}
+
+/* Ajuste centrado y encajado para PC */
+@media (min-width: 992px) {
+    .chat-container-fullscreen {
+        width: 900px;
+        left: 50%;
+        transform: translateX(-50%);
+        top: 75px;
+        bottom: 15px;
+        height: calc(100vh - 90px) !important;
+        box-shadow: 0 0 40px rgba(0,0,0,0.2); 
+        border-left: 1px solid #aebac1;
+        border-right: 1px solid #aebac1;
+        border-radius: 8px;
+        overflow: hidden;
+    }
 }
 
 /* Encabezado */
-.chat-header {
-    background-color: #25d366;
+.chat-header-custom {
+    background-color: #0d6efd;
     color: white;
-    padding: 15px;
-    text-align: center;
-    font-size: 1.2rem;
-    font-weight: bold;
-    position: fixed;
-    top: 0;
-    width: 100%;
+    padding: 10px 20px;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.1);
     z-index: 10;
-    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+    flex-shrink: 0; /* Evita que el header se aplaste */
 }
 
-/* Lista de mensajes */
+/* Lista de mensajes con scroll responsivo */
 .message-list {
-    list-style: none;
-    margin: 70px 0 100px; /* Espacio para el encabezado y formulario */
-    padding: 15px;
-    overflow-y: auto;  /* Permitir desplazamiento solo en el chat */
-    max-height: calc(100vh - 150px); /* Ajustar la altura del contenedor del chat */
-    flex-grow: 1;
+    flex: 1 1 auto;
+    min-height: 0; /* IMPRESCINDIBLE: permite a flexbox encoger la lista y activar scroll */
+    overflow-y: auto;
+    padding: 1.5rem;
     display: flex;
     flex-direction: column;
-    overflow-x: hidden; /* Evitar el scroll horizontal */
-}
-
-/* Mensajes */
-.message-item {
-    max-width: 60%;
-    margin: 10px;
-    padding: 12px 15px;
-    border-radius: 18px;
-    font-size: 0.95rem;
-    position: relative;
-    line-height: 1.4;
-    word-wrap: break-word;
-}
-
-/* Mensajes enviados */
-ul#message-list .message-item.sent {
-    background-color: #d1f7c4;
-    text-align: right;
-}
-
-ul#message-list .message-item.received {
-    background-color: #f1f1f1;
-    text-align: left;
-}
-.message-content {
+    gap: 12px;
     margin: 0;
 }
 
-.message-timestamp {
-    font-size: 0.8rem;
-    color: #777;
-    text-align: right;
-    margin-top: 5px;
+/* Diseño de las burbujas */
+.message-item {
+    max-width: 85%;
+    padding: 8px 14px;
+    border-radius: 12px;
+    position: relative;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.1);
+    word-wrap: break-word;
+    display: inline-block;
+}
+
+.message-item.sent {
+    align-self: flex-end;
+    background-color: #dcf8c6; 
+    border-top-right-radius: 0;
+}
+
+.message-item.received {
+    align-self: flex-start;
+    background-color: #ffffff;
+    border-top-left-radius: 0;
+}
+
+.message-sender {
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: #0d6efd;
+    margin-bottom: 3px;
     display: block;
 }
 
-/* Formulario de mensajes */
-.message-form {
-    display: flex;
-    position: fixed;
-    bottom: 0;
-    width: 100%;
-    background-color: #ffffff;
-    padding: 10px 15px;
-    box-shadow: 0 -2px 5px rgba(0, 0, 0, 0.1);
-}
-
-#message-input {
-    flex: 1;
-    border: 1px solid #ddd;
-    border-radius: 25px;
-    padding: 10px 15px;
+.message-content {
+    margin: 0;
     font-size: 1rem;
-    outline: none;
-    resize: none;
-    transition: border-color 0.3s ease;
+    color: #303030;
 }
 
-#message-input:focus {
-    border-color: #25d366;
+.message-timestamp {
+    font-size: 0.7rem;
+    color: #888;
+    float: right;
+    margin-left: 12px;
+    margin-top: 6px;
 }
 
-button[type="submit"] {
-    background-color: #25d366;
+/* Área del input fija en la parte inferior */
+.chat-input-area {
+    background-color: #f0f0f0;
+    padding: 12px 15px;
+    z-index: 10;
+    flex-shrink: 0; /* Asegura que el cuadro de envío nunca se despliegue fuera */
+}
+
+.chat-input-area input {
+    border-radius: 25px;
+    padding-left: 20px;
+}
+
+.btn-send {
+    border-radius: 50%;
+    width: 44px;
+    height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: #0d6efd;
     color: white;
     border: none;
-    border-radius: 25px;
-    padding: 10px 20px;
-    margin-left: 10px;
-    cursor: pointer;
-    font-size: 1rem;
-    font-weight: bold;
-    transition: background-color 0.3s ease;
+    transition: transform 0.1s ease;
 }
 
-button[type="submit"]:hover {
-    background-color: #1eb954;
-}
-
-.btn-exit {
-    position: absolute;
-    top: 10px;
-    right: 50px;
-    background-color: #ff4d4d;
-    color: white;
-    padding: 8px 15px;
-    border-radius: 20px;
-    text-decoration: none;
-    font-size: 1rem;
-    font-weight: bold;
-    transition: background-color 0.3s ease;
-}
-
-.btn-exit:hover {
-    background-color: #ff3333;
+.btn-send:active {
+    transform: scale(0.9);
+    background-color: #0b5ed7;
 }
