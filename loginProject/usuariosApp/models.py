@@ -1,13 +1,18 @@
-import uuid
+import logging
+import re
 from datetime import timedelta
-from django.db import models
-from django.contrib.auth.models import User
-from django.core.validators import MinValueValidator, MaxValueValidator
-from django.utils.timezone import now
-from django.db.models.signals import post_save
-from django.dispatch import receiver
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
+from django.contrib.auth.models import User
+from django.core.validators import MaxValueValidator, MinValueValidator
+from django.db import models, transaction
+from django.db.models import F
+from django.db.models.signals import post_save
+from django.dispatch import receiver
+from django.utils import timezone
+from django.utils.timezone import now
+
+logger = logging.getLogger(__name__)
 
 
 class Sede(models.Model):
@@ -30,13 +35,13 @@ class Sede(models.Model):
         ('XII', 'Magallanes y de la Antártica Chilena'),
     ]
 
-    nombre = models.CharField(max_length=100)  # Ej: INACAP Talca, INACAP Santiago Centro
+    nombre = models.CharField(max_length=100)
     region = models.CharField(max_length=5, choices=REGIONES_CHILE)
     comuna = models.CharField(max_length=100)
     direccion = models.CharField(max_length=255, blank=True, null=True)
-    latitud = models.FloatField()
-    longitud = models.FloatField()
-    radio_permitido_metros = models.PositiveIntegerField(default=250)
+    latitud = models.FloatField(validators=[MinValueValidator(-90.0), MaxValueValidator(90.0)])
+    longitud = models.FloatField(validators=[MinValueValidator(-180.0), MaxValueValidator(180.0)])
+    radio_permitido_metros = models.PositiveIntegerField(default=150)
     activa = models.BooleanField(default=True)
 
     class Meta:
@@ -72,6 +77,7 @@ class Producto(models.Model):
     destacado_hasta = models.DateTimeField(null=True, blank=True)
     tipo_destacado = models.IntegerField(default=0)
     activo = models.BooleanField(default=True)
+    cancelado = models.BooleanField(default=False)
 
     # Estados de disponibilidad, reserva y ventas
     acepta_envio = models.BooleanField(default=False)
@@ -79,7 +85,16 @@ class Producto(models.Model):
     vendido = models.BooleanField(default=False)
     fecha_vendido = models.DateTimeField(null=True, blank=True)
     fecha_creacion = models.DateTimeField(default=now)
-    comision_pagada = models.BooleanField(default=True)
+    comision_pagada = models.BooleanField(default=False)
+
+    precio_anterior = models.CharField(max_length=50, blank=True, null=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=['activo', 'comision_pagada', 'vendido', 'reservado']),
+            models.Index(fields=['sede', 'activo']),
+            models.Index(fields=['destacado_hasta']),
+        ]
 
     def __str__(self):
         return self.nombre
@@ -101,7 +116,7 @@ class Producto(models.Model):
         self.vendido = True
         self.reservado = False
         self.fecha_vendido = now()
-        self.save()
+        self.save(update_fields=['vendido', 'reservado', 'fecha_vendido'])
 
     @property
     def es_vendido_visible(self):
@@ -118,20 +133,78 @@ class Producto(models.Model):
             return self.favoritos.filter(usuario=usuario).exists()
         return False
 
-    @property
-    def precio_numerico(self):
-        """Convierte el string de precio en un entero para comparaciones y ordenamiento seguro."""
+    @staticmethod
+    def _parsear_monto_clp(valor_raw) -> int:
+        """Convierte montos CLP a entero sin inflar decimales (.00, .50, ,00)."""
+        if valor_raw is None:
+            return 0
         try:
-            limpio = ''.join(c for c in str(self.precio) if c.isdigit())
+            texto = str(valor_raw).strip()
+            if not texto:
+                return 0
+            texto_sin_decimales = re.split(r'[.,]\d{1,2}$', texto)[0]
+            limpio = ''.join(c for c in texto_sin_decimales if c.isdigit())
             return int(limpio) if limpio else 0
         except (ValueError, TypeError):
             return 0
 
+    @property
+    def precio_formateado(self):
+        num = self.precio_numerico
+        return f"{num:,}".replace(",", ".") if num > 0 else str(self.precio or "0")
+
+    @property
+    def precio_anterior_formateado(self):
+        num = self.precio_anterior_numerico
+        return f"{num:,}".replace(",", ".") if num > 0 else str(self.precio_anterior or "0")
+
+    @property
+    def precio_anterior_numerico(self):
+        return self._parsear_monto_clp(self.precio_anterior)
+
+    @property
+    def tiene_descuento(self):
+        ant = self.precio_anterior_numerico
+        act = self.precio_numerico
+        return ant > 0 and act > 0 and act < ant
+
+    @property
+    def porcentaje_descuento(self):
+        if not self.tiene_descuento:
+            return 0
+        ant = self.precio_anterior_numerico
+        act = self.precio_numerico
+        return max(1, round(((ant - act) / ant) * 100))
+
+    @property
+    def precio_numerico(self):
+        return self._parsear_monto_clp(self.precio)
+
 
 class VerificationCode(models.Model):
-    user = models.OneToOneField(User, on_delete=models.CASCADE)
-    code = models.CharField(max_length=36, default=uuid.uuid4)
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='verification_code')
+    code = models.CharField(max_length=12)
     is_verified = models.BooleanField(default=False)
+    created_at = models.DateTimeField(default=now)
+    expires_at = models.DateTimeField(null=True, blank=True)
+    failed_attempts = models.PositiveSmallIntegerField(default=0)
+    resend_count = models.PositiveSmallIntegerField(default=0)
+    last_sent_at = models.DateTimeField(default=now)
+
+    def save(self, *args, **kwargs):
+        if not self.expires_at:
+            self.expires_at = now() + timedelta(minutes=15)
+        super().save(*args, **kwargs)
+
+    @property
+    def is_expired(self):
+        return bool(self.expires_at and now() > self.expires_at)
+
+    def seconds_until_resend(self, cooldown_seconds=30):
+        if not self.last_sent_at:
+            return 0
+        elapsed = (now() - self.last_sent_at).total_seconds()
+        return max(0, int(cooldown_seconds - elapsed))
 
     def __str__(self):
         return f"{self.user.username} - {'Verificado' if self.is_verified else 'No verificado'}"
@@ -167,9 +240,17 @@ class Message(models.Model):
     content = models.TextField()
     timestamp = models.DateTimeField(auto_now_add=True)
     is_read = models.BooleanField(default=False)
+    bloqueado_moderacion = models.BooleanField(
+        default=False,
+        help_text="True si el mensaje disparó Alerta Roja y fue bloqueado antes de entregarse."
+    )
 
     class Meta:
         ordering = ['timestamp']
+        indexes = [
+            models.Index(fields=['conversation', 'timestamp']),
+            models.Index(fields=['conversation', 'is_read']),
+        ]
 
     def __str__(self):
         return f"De {self.sender.username} a las {self.timestamp:%H:%M}: {self.content[:30]}"
@@ -180,6 +261,14 @@ class Reporte(models.Model):
     usuario = models.ForeignKey(User, on_delete=models.CASCADE, related_name='reportes')
     motivo = models.TextField()
     fecha_reporte = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=['producto', 'usuario'],
+                name='unique_reporte_producto_usuario'
+            ),
+        ]
 
     def __str__(self):
         nombre_usuario = self.usuario.first_name or self.usuario.username
@@ -192,49 +281,83 @@ class MessageReport(models.Model):
         ('AMARILLA', 'Alerta Amarilla'),
     ]
 
+    ORIGEN_CHOICES = [
+        ('FILTRO_LEXICO', 'Filtro Léxico / Fonético'),
+        ('IA_ROBERTUITO', 'IA Local RoBERTuito'),
+        ('REPORTE_USUARIO', 'Reporte Manual de Usuario'),
+    ]
+
     message = models.ForeignKey(Message, related_name='reports', on_delete=models.CASCADE)
     reporter = models.ForeignKey(User, related_name='submitted_reports', on_delete=models.CASCADE)
     reason = models.TextField()
     tipo_alerta = models.CharField(max_length=10, choices=TIPO_CHOICES, default='AMARILLA')
+    origen_deteccion = models.CharField(max_length=20, choices=ORIGEN_CHOICES, default='REPORTE_USUARIO')
+    termino_detectado = models.CharField(max_length=100, blank=True, null=True)
+    confianza_ia = models.FloatField(blank=True, null=True)
     fecha_creacion = models.DateTimeField(auto_now_add=True)
     resolved = models.BooleanField(default=False)
 
+    class Meta:
+        indexes = [
+            models.Index(fields=['resolved', '-fecha_creacion']),
+            models.Index(fields=['tipo_alerta', 'resolved']),
+        ]
+
     def __str__(self):
-        return f"Reporte [{self.tipo_alerta}] de {self.reporter.username}"
+        return f"Reporte [{self.tipo_alerta} - {self.origen_deteccion}] de {self.reporter.username}"
+
+
+def _emitir_ws_reporte_mensaje(payload):
+    channel_layer = get_channel_layer()
+    if not channel_layer:
+        return
+    try:
+        async_to_sync(channel_layer.group_send)("admin_reportes", payload)
+    except Exception as e:
+        logger.warning(f"No se pudo notificar reporte de mensaje por WebSocket: {e}")
 
 
 @receiver(post_save, sender=MessageReport)
 def notificar_websocket_reporte(sender, instance, created, **kwargs):
-    channel_layer = get_channel_layer()
-
     if created:
-        async_to_sync(channel_layer.group_send)(
-            "admin_reportes",
-            {
-                "type": "nuevo_reporte",
-                "reporte_data": {
-                    "id": instance.id,
-                    "tipo_alerta": getattr(instance, 'tipo_alerta', 'AMARILLA'),
-                    "reporter_name": f"{instance.reporter.first_name} {instance.reporter.last_name}".strip() or instance.reporter.username,
-                    "reporter_username": instance.reporter.username or "No registrado",
-                    "reported_name": f"{instance.message.sender.first_name} {instance.message.sender.last_name}".strip() or instance.message.sender.username,
-                    "reported_username": instance.message.sender.username or "No registrado",
-                    "content": instance.message.content,
-                    "reason": instance.reason,
-                    "fecha_iso": instance.fecha_creacion.strftime('%Y-%m-%d %H:%M:%S'),
-                    "fecha_display": instance.fecha_creacion.strftime('%d/%m/%Y %H:%M'),
-                    "conversation_id": instance.message.conversation.id
-                }
+        fecha_local = timezone.localtime(instance.fecha_creacion)
+        emisor = instance.message.sender
+        reporter = instance.reporter
+        emisor_nombre = f"{emisor.first_name} {emisor.last_name}".strip() or emisor.username
+        reporter_nombre = f"{reporter.first_name} {reporter.last_name}".strip() or reporter.username
+
+        payload = {
+            "type": "nuevo_reporte",
+            "categoria": "MENSAJE",
+            "reporte_data": {
+                "id": instance.id,
+                "tipo_alerta": instance.tipo_alerta,
+                "origen_deteccion": instance.get_origen_deteccion_display(),
+                "termino_detectado": instance.termino_detectado or "",
+                "confianza_ia": instance.confianza_ia,
+                "reporter_name": reporter_nombre,
+                "reporter_username": reporter.username or "No registrado",
+                "reported_name": emisor_nombre,
+                "reported_username": emisor.username or "No registrado",
+                "emisor_id": emisor.id,
+                "emisor_name": emisor_nombre,
+                "emisor_username": emisor.username or "No registrado",
+                "content": instance.message.content,
+                "mensaje_texto": instance.message.content,
+                "reason": instance.reason,
+                "fecha_iso": fecha_local.strftime('%Y-%m-%d %H:%M:%S'),
+                "fecha_display": fecha_local.strftime('%d/%m/%Y %H:%M'),
+                "conversation_id": instance.message.conversation.id,
             }
-        )
+        }
+        transaction.on_commit(lambda: _emitir_ws_reporte_mensaje(payload))
     elif instance.resolved:
-        async_to_sync(channel_layer.group_send)(
-            "admin_reportes",
-            {
-                "type": "reporte_resuelto",
-                "reporte_id": instance.id
-            }
-        )
+        payload = {
+            "type": "reporte_resuelto",
+            "categoria": "MENSAJE",
+            "reporte_id": instance.id
+        }
+        transaction.on_commit(lambda: _emitir_ws_reporte_mensaje(payload))
 
 
 class Pedido(models.Model):
@@ -275,7 +398,7 @@ class Pedido(models.Model):
     latitud = models.CharField(max_length=50, blank=True, null=True)
     longitud = models.CharField(max_length=50, blank=True, null=True)
     pin_seguridad = models.CharField(max_length=4, blank=True, null=True)
-    token_qr = models.CharField(max_length=64, blank=True, null=True)
+    token_qr = models.CharField(max_length=64, blank=True, null=True, unique=True, db_index=True)
 
     # Campos para envío interregional
     empresa_envio = models.CharField(max_length=50, blank=True, null=True)
@@ -284,10 +407,19 @@ class Pedido(models.Model):
 
     estado = models.CharField(max_length=30, choices=ESTADOS, default='solicitado')
 
-    # Campos de seguridad y temporizador
+    # Campos de seguridad, llegada persistente y temporizador
     propuesto_por = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name='pedidos_propuestos')
     fecha_llegada_sitio = models.DateTimeField(null=True, blank=True)
     quien_llego_primero = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name='llegadas_primero')
+    comprador_en_sitio = models.BooleanField(default=False)
+    vendedor_en_sitio = models.BooleanField(default=False)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=['estado', 'fecha_creacion']),
+            models.Index(fields=['comprador', 'estado']),
+            models.Index(fields=['vendedor', 'estado']),
+        ]
 
 
 class Comentario(models.Model):
@@ -305,6 +437,14 @@ class ReporteComentario(models.Model):
     motivo = models.TextField()
     fecha_creacion = models.DateTimeField(auto_now_add=True)
 
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=['comentario', 'usuario'],
+                name='unique_reporte_comentario_usuario'
+            ),
+        ]
+
     def __str__(self):
         return f'Reporte de {self.usuario.username} sobre comentario en {self.comentario.producto.nombre}'
 
@@ -321,20 +461,73 @@ class Perfil(models.Model):
         sede_nombre = self.sede.nombre if self.sede else "Sin sede"
         return f"Perfil de {self.usuario.username} - {sede_nombre} ({self.advertencias}/3 advertencias)"
 
-    def agregar_advertencia(self):
-        """Aumenta las advertencias y banea al llegar a 3."""
-        self.advertencias += 1
-        if self.advertencias >= 3:
+    def agregar_advertencia(self, motivo=None):
+        """Aumenta las advertencias con bloqueo de fila y suspende automáticamente al llegar a 3."""
+        with transaction.atomic():
+            perfil_lock = Perfil.objects.select_for_update().get(pk=self.pk)
+            perfil_lock.advertencias = F('advertencias') + 1
+            perfil_lock.save(update_fields=['advertencias'])
+            perfil_lock.refresh_from_db(fields=['advertencias', 'esta_baneado'])
+
+            self.advertencias = perfil_lock.advertencias
+
+            if perfil_lock.advertencias >= 3 and not perfil_lock.esta_baneado:
+                perfil_lock.esta_baneado = True
+                perfil_lock.save(update_fields=['esta_baneado'])
+                self.esta_baneado = True
+
+                if self.usuario.is_active:
+                    self.usuario.is_active = False
+                    self.usuario.save(update_fields=['is_active'])
+
+                detalle_aud = (
+                    f"Suspensión automática de {self.usuario.username} al acumular "
+                    f"{perfil_lock.advertencias}/3 advertencias."
+                )
+                if motivo:
+                    detalle_aud += f" Motivo: {motivo}"
+
+                AuditoriaAdmin.objects.create(
+                    administrador=None,
+                    usuario_afectado=self.usuario,
+                    accion='SUSPENSION_USUARIO',
+                    detalle=detalle_aud
+                )
+
+    def registrar_inasistencia(self):
+        """Incrementa de forma atómica el contador de inasistencias del usuario."""
+        with transaction.atomic():
+            perfil_lock = Perfil.objects.select_for_update().get(pk=self.pk)
+            perfil_lock.inasistencias = F('inasistencias') + 1
+            perfil_lock.save(update_fields=['inasistencias'])
+            perfil_lock.refresh_from_db(fields=['inasistencias'])
+            self.inasistencias = perfil_lock.inasistencias
+            return self.inasistencias
+
+    def suspender_por_moderacion(self, motivo="Incumplimiento grave de normas en el chat."):
+        """Suspende la cuenta sincronizando User.is_active, Perfil.esta_baneado y la bitácora."""
+        with transaction.atomic():
+            perfil_lock = Perfil.objects.select_for_update().get(pk=self.pk)
+            perfil_lock.esta_baneado = True
+            perfil_lock.save(update_fields=['esta_baneado'])
             self.esta_baneado = True
-            self.usuario.is_active = False
-            self.usuario.save()
-        self.save()
+
+            if self.usuario.is_active:
+                self.usuario.is_active = False
+                self.usuario.save(update_fields=['is_active'])
+
+            AuditoriaAdmin.objects.create(
+                administrador=None,
+                usuario_afectado=self.usuario,
+                accion='SUSPENSION_AUTOMATICA_IA',
+                detalle=f"Suspensión automática de {self.usuario.username} por Alerta Roja en chat. {motivo}"
+            )
 
 
 @receiver(post_save, sender=User)
 def crear_perfil_usuario(sender, instance, created, **kwargs):
     if created:
-        Perfil.objects.create(usuario=instance)
+        Perfil.objects.get_or_create(usuario=instance)
 
 
 class PagoComision(models.Model):
@@ -343,12 +536,13 @@ class PagoComision(models.Model):
         ('pagado', 'Pagado'),
         ('rechazado', 'Rechazado'),
     )
-    producto = models.OneToOneField(Producto, on_delete=models.CASCADE, related_name='pago_comision')
+    producto = models.ForeignKey(Producto, on_delete=models.CASCADE, related_name='pagos_comision')
     vendedor = models.ForeignKey(User, on_delete=models.CASCADE, related_name='pagos_comisiones')
     monto_producto = models.PositiveIntegerField()
     monto_comision = models.PositiveIntegerField()  # 2% del precio
     buy_order = models.CharField(max_length=50, unique=True)
-    token_ws = models.CharField(max_length=120, blank=True, null=True)
+    token_ws = models.CharField(max_length=120, blank=True, null=True, db_index=True)
+    codigo_autorizacion = models.CharField(max_length=32, blank=True, null=True)
     estado = models.CharField(max_length=20, choices=ESTADOS_PAGO, default='pendiente')
     fecha_creacion = models.DateTimeField(auto_now_add=True)
     fecha_pago = models.DateTimeField(null=True, blank=True)
@@ -357,13 +551,44 @@ class PagoComision(models.Model):
         return f"Comisión 2% (${self.monto_comision}) - {self.producto.nombre} [{self.estado}]"
 
 
+class PagoDestacado(models.Model):
+    ESTADOS_PAGO = (
+        ('pendiente', 'Pendiente'),
+        ('pagado', 'Pagado'),
+        ('rechazado', 'Rechazado'),
+    )
+    producto = models.ForeignKey(Producto, on_delete=models.CASCADE, related_name='pagos_destacado')
+    vendedor = models.ForeignKey(User, on_delete=models.CASCADE, related_name='pagos_destacado')
+    dias = models.PositiveIntegerField(default=1)
+    monto = models.PositiveIntegerField()
+    buy_order = models.CharField(max_length=64, unique=True)
+    token_ws = models.CharField(max_length=120, blank=True, null=True, db_index=True)
+    codigo_autorizacion = models.CharField(max_length=32, blank=True, null=True)
+    estado = models.CharField(max_length=20, choices=ESTADOS_PAGO, default='pendiente')
+    fecha_creacion = models.DateTimeField(auto_now_add=True)
+    fecha_pago = models.DateTimeField(null=True, blank=True)
+
+    @property
+    def monto_comision(self):
+        """Alias para reutilizar checkout_transbank.html y transbank_service.py sin cambios."""
+        return self.monto
+
+    def __str__(self):
+        return f"Destacado {self.dias}d (${self.monto}) - {self.producto.nombre} [{self.estado}]"
+
+
 class AuditoriaAdmin(models.Model):
     ACCIONES = [
         ('ADVERTENCIA_MANUAL', 'Advertencia Manual Sumada'),
         ('PENALIZACION_INASISTENCIA', 'Advertencia Automática por Inasistencia'),
+        ('SUSPENSION_AUTOMATICA_IA', 'Suspensión Automática por Moderación (IA/Filtro)'),
         ('SUSPENSION_USUARIO', 'Suspensión / Baneo de Cuenta'),
         ('REACTIVACION_USUARIO', 'Reactivación / Desbaneo de Cuenta'),
         ('ELIMINACION_USUARIO', 'Eliminación Definitiva de Cuenta'),
+        ('SOLICITUD_ELIMINACION', 'Solicitud de Eliminación de Cuenta'),
+        ('SOLICITUD_ELIMINACION_RECHAZADA', 'Solicitud de Eliminación Rechazada'),
+        ('ELIMINACION_PRODUCTO_ADMIN', 'Eliminación de Publicación por Admin'),
+        ('MODERACION_MENSAJE_STAFF', 'Mensaje Bloqueado por Moderación (Staff)'),
         ('INTERVENCION_PEDIDO', 'Anulación / Mediación de Pedido'),
         ('REPORTE_MSG_RESUELTO', 'Reporte de Mensaje Resuelto'),
         ('REPORTE_MSG_ELIMINADO', 'Reporte de Mensaje Eliminado'),
@@ -395,7 +620,79 @@ class AuditoriaAdmin(models.Model):
         ordering = ['-fecha']
         verbose_name = 'Registro de Auditoría'
         verbose_name_plural = 'Bitácora de Auditoría'
+        indexes = [
+            models.Index(fields=['accion', '-fecha']),
+        ]
 
     def __str__(self):
         actor = self.administrador.username if self.administrador else "SISTEMA"
         return f"[{self.fecha:%d/%m/%Y %H:%M}] {actor} - {self.get_accion_display()}"
+
+
+class ApelacionSuspension(models.Model):
+    ESTADOS = [
+        ('pendiente', 'Pendiente de Revisión'),
+        ('aprobada', 'Aprobada (Cuenta Reactivada)'),
+        ('rechazada', 'Rechazada'),
+    ]
+
+    usuario = models.ForeignKey(User, on_delete=models.CASCADE, related_name='apelaciones')
+    motivo_estudiante = models.TextField()
+    estado = models.CharField(max_length=15, choices=ESTADOS, default='pendiente')
+    respuesta_admin = models.TextField(blank=True, null=True)
+    revisado_por = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='apelaciones_revisadas'
+    )
+    fecha_creacion = models.DateTimeField(auto_now_add=True)
+    fecha_resolucion = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-fecha_creacion']
+        verbose_name = 'Apelación de Suspensión'
+        verbose_name_plural = 'Apelaciones de Suspensión'
+
+    def __str__(self):
+        return f"Apelación #{self.id} - {self.usuario.username} [{self.get_estado_display()}]"
+
+
+class SolicitudEliminacionCuenta(models.Model):
+    ESTADOS = [
+        ('pendiente', 'Pendiente de Revisión'),
+        ('aprobada', 'Aprobada y Eliminada'),
+        ('rechazada', 'Rechazada'),
+    ]
+
+    usuario = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='solicitudes_eliminacion'
+    )
+    rut_snapshot = models.CharField(max_length=30)
+    correo_snapshot = models.EmailField()
+    nombre_snapshot = models.CharField(max_length=150)
+    motivo = models.TextField()
+    estado = models.CharField(max_length=20, choices=ESTADOS, default='pendiente')
+    respuesta_admin = models.TextField(blank=True, null=True)
+    revisado_por = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='eliminaciones_revisadas'
+    )
+    fecha_creacion = models.DateTimeField(auto_now_add=True)
+    fecha_resolucion = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-fecha_creacion']
+        verbose_name = 'Solicitud de Eliminación de Cuenta'
+        verbose_name_plural = 'Solicitudes de Eliminación de Cuenta'
+
+    def __str__(self):
+        return f"Solicitud eliminación #{self.id} - {self.rut_snapshot} ({self.estado})"

@@ -7,7 +7,7 @@ class Command(BaseCommand):
 
     def handle(self, *args, **kwargs):
         sedes_data = [
-            ('INACAP Arica', 'XV', 'Arica', 'Av. Santa María 2190', -18.469315, -70.302702),
+('INACAP Arica', 'XV', 'Arica', 'Av. Santa María 2190', -18.469315, -70.302702),
 ('INACAP Iquique', 'I', 'Iquique', 'Av. La Tirana 4310', -20.2720746209367, -70.12567484780965),
 ('INACAP Calama', 'II', 'Calama', 'Av. Granaderos 3250', -22.44765, -68.928473),
 ('INACAP Antofagasta', 'II', 'Antofagasta', 'Av. Edmundo Pérez Zujovic 11092', -23.560059, -70.400167),
@@ -22,6 +22,7 @@ class Command(BaseCommand):
 ('INACAP Santiago Sur', 'RM', 'Macul', 'Av. Vicuña Mackenna 3864', -33.490177, -70.616747),
 ('INACAP La Granja', 'RM', 'La Granja', 'Av. Américo Vespucio 315', -33.54334839144171, -70.62764545018419),
 ('INACAP Puente Alto', 'RM', 'Puente Alto', 'Av. Concha y Toro 2730', -33.585487, -70.581952),
+('INACAP Sede Central Vitacura', 'RM', 'Vitacura', 'Av. Vitacura 10151',-33.381256758598305, -70.54062850333024 ),
 ('INACAP Rancagua', 'VI', 'Rancagua', 'Av. Nelson Pereira 2519', -34.135635, -70.739985),
 ('INACAP Curicó', 'VII', 'Curicó', 'Archipiélago Juan Fernández 2010', -34.979048, -71.211056),
 ('INACAP Talca', 'VII', 'Talca', 'Av. San Miguel 3496', -35.437164, -71.624041),
@@ -30,8 +31,8 @@ class Command(BaseCommand):
 ('INACAP San Pedro de la Paz', 'VIII', 'San Pedro de la Paz', 'Calle Los Mañíos 3925', -36.851738, -73.131078),
 ('INACAP Los Ángeles', 'VIII', 'Los Ángeles', 'Av. Ricardo Vicuña 825', -37.47171889529909, -72.35813881910421),
 ('INACAP Temuco', 'IX', 'Temuco', 'Luis Durand 02150', -38.72552630504243, -72.6322216707022),
-('INACAP Valdivia', 'XIV', 'Valdivia', 'Av. Pedro Aguirre Cerda 2115', -39.8052, -73.2148),
-('INACAP Osorno', 'X', 'Osorno', 'Av. René Soriano 2382', -40.581288, -73.111542),
+('INACAP Valdivia', 'XIV', 'Valdivia', 'Av. Pedro Aguirre Cerda 2115', -39.80512210496295, -73.21501220028723   ),
+('INACAP Osorno', 'X', 'Osorno', 'Av. René Soriano 2382', -40.580997822860176, -73.11137379921897),
 ('INACAP Puerto Montt', 'X', 'Puerto Montt', 'Av. Padre Harter 125', -41.465073, -72.939269),
 ('INACAP Coyhaique', 'XI', 'Coyhaique', 'Las Violetas 171', -45.58343, -72.0768),
 ('INACAP Punta Arenas', 'XII', 'Punta Arenas', 'Av. Bulnes Km 4 Norte', -53.130964, -70.879405),

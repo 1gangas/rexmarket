@@ -1,13 +1,52 @@
-from django.urls import path, include
+from django.contrib.auth import views as auth_views
+from django.urls import include, path
 from django.views.generic import TemplateView
+
 from usuariosApp import views
+from usuariosApp.forms import InstitutionalPasswordResetForm
 
 urlpatterns = [
-    # Autenticación y Cuentas
+    # Autenticación, Recuperación de Clave y Apelaciones
     path('accounts/login/', views.login_register_view, name='login'),
+    path(
+        'accounts/password_reset/',
+        auth_views.PasswordResetView.as_view(
+            form_class=InstitutionalPasswordResetForm,
+            template_name='registration/password_reset_form.html',
+            email_template_name='registration/password_reset_email.txt',
+            subject_template_name='registration/password_reset_subject.txt',
+            success_url='/accounts/password_reset/done/'
+        ),
+        name='password_reset'
+    ),
+    path(
+        'accounts/password_reset/done/',
+        auth_views.PasswordResetDoneView.as_view(
+            template_name='registration/password_reset_done.html'
+        ),
+        name='password_reset_done'
+    ),
+    path(
+        'accounts/reset/<uidb64>/<token>/',
+        auth_views.PasswordResetConfirmView.as_view(
+            template_name='registration/password_reset_confirm.html',
+            success_url='/accounts/reset/done/'
+        ),
+        name='password_reset_confirm'
+    ),
+    path(
+        'accounts/reset/done/',
+        auth_views.PasswordResetCompleteView.as_view(
+            template_name='registration/password_reset_complete.html'
+        ),
+        name='password_reset_complete'
+    ),
     path('accounts/', include('django.contrib.auth.urls')),
+    path('apelar-suspension/', views.solicitar_apelacion_view, name='solicitar_apelacion'),
+    path('administracion/apelaciones/<int:apelacion_id>/resolver/', views.resolver_apelacion_admin, name='resolver_apelacion_admin'),
     path('signup/', views.SignUpView.as_view(), name='signup'),
     path('verify-email/', views.VerifyEmailView.as_view(), name='verify_email'),
+    path('verify-email/resend/', views.resend_verification_code, name='resend_verification_code'),
     path('profile/', views.ProfileView.as_view(), name='profile'),
     path('delete-account/', views.DeleteAccountView.as_view(), name='delete_account'),
 
@@ -15,13 +54,14 @@ urlpatterns = [
     path('', views.lista_productos, name='home'),
     path('publicar/', views.publicar_producto, name='publicar_producto'),
     path('producto/<int:producto_id>/pagar-comision/', views.reintentar_pago_comision, name='reintentar_pago_comision'),
-    path('pago-comision/simulador/<str:token_ws>/', views.simulador_webpay, name='simulador_webpay'),
+    path('pago-comision/simulador/<slug:token_ws>/', views.simulador_webpay, name='simulador_webpay'),
     path('pago-comision/retorno/', views.retorno_pago_comision, name='retorno_pago_comision'),
     path('editar/<int:pk>/', views.editar_producto, name='editar_producto'),
     path('eliminar/<int:pk>/', views.eliminar_producto, name='eliminar_producto'),
     path('producto/<int:producto_id>/', views.detalle_producto, name='detalle_producto'),
     path('producto/<int:producto_id>/marcar-vendido/', views.marcar_producto_vendido, name='marcar_producto_vendido'),
     path('destacar/<int:producto_id>/', views.destacar_producto, name='destacar_producto'),
+    path('destacar/retorno/', views.retorno_pago_destacado, name='retorno_pago_destacado'),
     path('toggle-favorito/', views.toggle_favorito, name='toggle_favorito'),
 
     # Comentarios
@@ -38,6 +78,7 @@ urlpatterns = [
     path('conversaciones/<int:conversation_id>/ocultar/', views.ocultar_conversacion, name='ocultar_conversacion'),
     path('mensajes/reportar/<int:message_id>/', views.report_message, name='report_message'),
     path('api/mensajes-no-leidos/', views.contar_mensajes_no_leidos, name='contar_mensajes_no_leidos'),
+    path('conversations/<int:conversation_id>/pedido/cancelar/', views.cancelar_pedido_acordado, name='cancelar_pedido_acordado'),
 
     # Administración, Analítica y Moderación (Staff/Superusuario)
     path('administracion/estadisticas/', views.estadisticas_admin, name='estadisticas_admin'),
@@ -54,6 +95,7 @@ urlpatterns = [
     path('administracion/usuarios/advertir/<int:user_id>/', views.sumar_advertencia_admin, name='sumar_advertencia_admin'),
     path('administracion/usuarios/estado/<int:user_id>/', views.cambiar_estado_usuario, name='cambiar_estado_usuario'),
     path('administracion/usuarios/eliminar/<int:user_id>/', views.eliminar_usuario_definitivo, name='eliminar_usuario_definitivo'),
+    path('administracion/eliminaciones/<int:solicitud_id>/resolver/', views.resolver_solicitud_eliminacion_admin, name='resolver_solicitud_eliminacion_admin'),
 
     # Flujo de Tracking de Entregas Presenciales (QR) y Envíos
     path('conversations/<int:conversation_id>/tracking/proponer/', views.crear_punto_entrega, name='tracking_proponer'),
@@ -71,6 +113,7 @@ urlpatterns = [
     path('administracion/pedidos/<int:pedido_id>/intervenir/', views.intervenir_pedido_admin, name='intervenir_pedido_admin'),
     path('administracion/auditoria/', views.bitacora_auditoria_admin, name='bitacora_auditoria_admin'),
 
+    # PWA Service Worker
     path(
         'serviceworker.js',
         TemplateView.as_view(

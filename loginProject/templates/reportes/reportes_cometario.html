@@ -31,7 +31,9 @@
     <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
         <div>
             <h2 class="fw-bold text-dark mb-1"><i class="bi bi-chat-left-quote-fill text-primary me-2"></i>Gestión de Reportes de Comentarios</h2>
-            <p class="text-muted mb-0 small">Moderación de reseñas y valoraciones denunciadas en publicaciones.</p>
+            <p class="text-muted mb-0 small">
+                Los comentarios con insultos graves son bloqueados automáticamente por <strong>IA RoBERTuito</strong> al publicarse; aquí aparecen las <strong>denuncias manuales</strong> enviadas por estudiantes.
+            </p>
         </div>
         <div class="d-flex align-items-center gap-2">
             <span id="ws-status" class="badge bg-secondary px-3 py-2">
@@ -94,7 +96,7 @@
                             <th>Producto</th>
                             <th>Autor del Comentario</th>
                             <th>Comentario Reportado</th>
-                            <th>Motivo de Denuncia</th>
+                            <th>Motivo y Origen</th>
                             <th>Denunciante</th>
                             <th>Fecha</th>
                             <th>Acciones</th>
@@ -122,6 +124,11 @@
                                 <div class="p-2 bg-light border rounded fst-italic small">"{{ reporte.comentario.comentario }}"</div>
                             </td>
                             <td class="texto-celda">
+                                {% if "IA" in reporte.motivo or "MODERACIÓN" in reporte.motivo or "ROBERTUITO" in reporte.motivo %}
+                                    <span class="badge bg-danger mb-1"><i class="bi bi-robot me-1"></i>IA / Filtro Automático</span>
+                                {% else %}
+                                    <span class="badge bg-info text-dark mb-1"><i class="bi bi-person-exclamation me-1"></i>Denuncia de Usuario</span>
+                                {% endif %}
                                 <div class="p-2 bg-light border rounded small">{{ reporte.motivo }}</div>
                             </td>
                             <td>
@@ -145,8 +152,17 @@
                                     </a>
                                     {% endif %}
 
-                                    <button type="button" class="btn btn-outline-danger btn-sm" data-bs-toggle="modal" data-bs-target="#deleteModal{{ reporte.id }}">
-                                        <i class="bi bi-trash me-1"></i>Descartar Reporte
+                                    <form method="post" action="{% url 'eliminar_comentario' reporte.comentario.id %}"
+                                          onsubmit="if (!confirm('¿Confirmas eliminar este comentario definitivamente de la publicación?')) return false; this.querySelector('button[type=submit]').disabled = true;">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="origen" value="panel_admin">
+                                        <button type="submit" class="btn btn-danger btn-sm w-100 fw-semibold">
+                                            <i class="bi bi-trash-fill me-1"></i>Eliminar Comentario
+                                        </button>
+                                    </form>
+
+                                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#deleteModal{{ reporte.id }}">
+                                        <i class="bi bi-x-circle me-1"></i>Descartar Reporte
                                     </button>
                                 </div>
                             </td>
@@ -165,17 +181,17 @@
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 shadow">
             <div class="modal-header">
-                <h5 class="modal-title text-danger fw-bold"><i class="bi bi-trash me-2"></i>Descartar Reporte</h5>
+                <h5 class="modal-title text-danger fw-bold"><i class="bi bi-x-circle me-2"></i>Descartar Reporte</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
             </div>
             <div class="modal-body">
-                ¿Estás seguro de que deseas eliminar el reporte sobre el comentario en <strong>{{ reporte.comentario.producto.nombre }}</strong>?
+                ¿Estás seguro de que deseas descartar esta denuncia y <strong>mantener publicado</strong> el comentario en <strong>{{ reporte.comentario.producto.nombre }}</strong>?
             </div>
             <div class="modal-footer border-0">
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
                 <form method="post" action="{% url 'eliminar_reporte_comentario' reporte.id %}">
                     {% csrf_token %}
-                    <button type="submit" class="btn btn-danger fw-bold">Sí, eliminar</button>
+                    <button type="submit" class="btn btn-danger fw-bold">Sí, descartar reporte</button>
                 </form>
             </div>
         </div>
@@ -279,28 +295,45 @@
 
         socket.onmessage = function (e) {
             const data = JSON.parse(e.data);
+            const tipoEvento = (data.tipo || data.type || '').toUpperCase();
 
-            if (data.tipo === 'NUEVO_REPORTE') {
-                const r = data.reporte;
+            if (tipoEvento === 'NUEVO_REPORTE') {
+                const r = data.reporte || data.reporte_data;
                 const categoria = data.categoria || 'MENSAJE';
 
-                if (categoria === 'COMENTARIO') {
+                if (categoria === 'COMENTARIO' && r) {
                     const csrfToken = getCookie('csrftoken') || '';
                     const btnPerfilAutor = esSuperuser
                         ? `<a href="/administracion/usuarios/perfil/${r.autor_id}/" class="btn btn-outline-dark btn-sm"><i class="bi bi-person-badge me-1"></i>Revisar Autor</a>`
                         : '';
 
+                    const btnEliminarComentario = r.comentario_id
+                        ? `<form method="post" action="/comentario/eliminar/${r.comentario_id}/" onsubmit="return confirm('¿Confirmas eliminar este comentario definitivamente de la publicación?');">
+                               <input type="hidden" name="csrfmiddlewaretoken" value="${csrfToken}">
+                               <input type="hidden" name="origen" value="panel_admin">
+                               <button type="submit" class="btn btn-danger btn-sm w-100 fw-semibold"><i class="bi bi-trash-fill me-1"></i>Eliminar Comentario</button>
+                           </form>`
+                        : '';
+
+                    const esIA = /IA|MODERACIÓN|ROBERTUITO/i.test(r.motivo || '');
+                    const badgeOrigen = esIA
+                        ? `<span class="badge bg-danger mb-1"><i class="bi bi-robot me-1"></i>IA / Filtro Automático</span>`
+                        : `<span class="badge bg-info text-dark mb-1"><i class="bi bi-person-exclamation me-1"></i>Denuncia de Usuario</span>`;
+
                     const comentarioHtml = `
                         <span class="badge bg-warning text-dark mb-1"><i class="bi bi-star-fill me-1"></i>${escapeHtml(String(r.comentario_valoracion))} / 5</span>
                         <div class="p-2 bg-light border rounded fst-italic small">"${escapeHtml(r.comentario_texto)}"</div>`;
+
+                    const motivoHtml = `${badgeOrigen}<div class="p-2 bg-light border rounded small">${escapeHtml(r.motivo)}</div>`;
 
                     const accionesHtml = `
                         <div class="d-flex flex-column gap-2">
                             <a href="/producto/${r.producto_id}/" target="_blank" class="btn btn-primary btn-sm"><i class="bi bi-box-arrow-up-right me-1"></i>Ir al Producto</a>
                             ${btnPerfilAutor}
+                            ${btnEliminarComentario}
                             <form method="post" action="/reporte/comentario/eliminar/${r.id}/" onsubmit="return confirm('¿Descartar este reporte de comentario?');">
                                 <input type="hidden" name="csrfmiddlewaretoken" value="${csrfToken}">
-                                <button type="submit" class="btn btn-outline-danger btn-sm w-100"><i class="bi bi-trash me-1"></i>Descartar Reporte</button>
+                                <button type="submit" class="btn btn-outline-secondary btn-sm w-100"><i class="bi bi-x-circle me-1"></i>Descartar Reporte</button>
                             </form>
                         </div>`;
 
@@ -309,7 +342,7 @@
                         `<a href="/producto/${r.producto_id}/" target="_blank" class="fw-bold text-decoration-none">${escapeHtml(r.producto_nombre)}</a>`,
                         `<ul class="list-unstyled mb-0 small"><li><strong>Nombre:</strong> ${escapeHtml(r.autor_name)}</li><li><strong>RUT:</strong> ${escapeHtml(r.autor_username)}</li></ul>`,
                         comentarioHtml,
-                        `<div class="p-2 bg-light border rounded small">${escapeHtml(r.motivo)}</div>`,
+                        motivoHtml,
                         `<ul class="list-unstyled mb-0 small"><li><strong>Nombre:</strong> ${escapeHtml(r.reporter_name)}</li><li><strong>RUT:</strong> ${escapeHtml(r.reporter_username)}</li></ul>`,
                         { display: r.fecha_display, '@data-order': r.fecha_iso },
                         accionesHtml
@@ -328,7 +361,7 @@
                         `#reporte-com-row-${r.id}`,
                         'bg-primary text-white'
                     );
-                } else if (categoria === 'PRODUCTO') {
+                } else if (categoria === 'PRODUCTO' && r) {
                     mostrarToastGeneral(
                         'Nuevo Reporte de Producto',
                         `${r.producto_nombre}`,
@@ -336,7 +369,7 @@
                         "{% url 'lista_reportes' %}",
                         'bg-warning text-dark'
                     );
-                } else {
+                } else if (r) {
                     mostrarToastGeneral(
                         `Nuevo Reporte de Mensaje (${r.tipo_alerta || 'ALERTA'})`,
                         `Reportado por: ${r.reporter_name}`,
@@ -347,7 +380,7 @@
                 }
             }
 
-            if (data.tipo === 'REPORTE_RESUELTO' && data.categoria === 'COMENTARIO') {
+            if (tipoEvento === 'REPORTE_RESUELTO' && data.categoria === 'COMENTARIO') {
                 const fila = dtComentarios.row(`#reporte-com-row-${data.reporte_id}`);
                 if (fila.any()) {
                     fila.remove().draw(false);

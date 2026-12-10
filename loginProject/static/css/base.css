@@ -127,26 +127,50 @@ h1, h2, h3 {
 }
 
 /* ===========================
-   MEDIA QUERIES (MÓVILES)
+   FILTROS Y MEDIA QUERIES (MÓVILES)
 =========================== */
-@media (max-width: 991px) {
+.filter-dropdown-menu {
+    min-width: 260px;
+    max-width: calc(100vw - 2rem);
+}
+
+@media (max-width: 991.98px) {
     .search-form {
         max-width: 100%;
-        margin-bottom: 1rem;
     }
     
-    /* Separador visual en móvil para el menú de usuario */
+    /* Separador visual limpio sin exceso de espacio */
     .navbar-nav {
-        border-top: 1px solid rgba(255, 255, 255, 0.2);
-        padding-top: 1rem;
+        border-top: 1px solid rgba(255, 255, 255, 0.25);
+        padding-top: 0.75rem;
+    }
+
+    /* Filas táctiles uniformes para Mensajes y Perfil en móvil */
+    .mobile-nav-row {
+        background-color: rgba(255, 255, 255, 0.14);
+        transition: background-color 0.2s ease;
+    }
+
+    .mobile-nav-row:hover,
+    .mobile-nav-row:focus {
+        background-color: rgba(255, 255, 255, 0.22);
+    }
+
+    /* Hacer que el botón de Activar Alertas ocupe el ancho completo en móvil */
+    #webpush-subscribe-button {
+        width: 100%;
+        padding-top: 0.5rem;
+        padding-bottom: 0.5rem;
+        display: flex;
+        align-items: center;
+        justify-content: center;
     }
 
     .dropdown-menu {
         border: none;
-        background-color: rgba(255,255,255,0.95);
+        background-color: rgba(255, 255, 255, 0.98);
     }
 }
-
 /* ===========================
    HERO BANNER (ENCABEZADO PRINCIPAL index.html)
 =========================== */
@@ -188,7 +212,7 @@ h1, h2, h3 {
 
 .animate-slide-up {
     animation: slideUpFade 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-    opacity: 0; /* Inicia invisible para que la animación funcione correctamente */
+    opacity: 0;
 }
 
 .floating-element {

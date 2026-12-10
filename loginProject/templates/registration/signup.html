@@ -35,13 +35,21 @@
                     <div class="animate-stagger-2">
                         {% if messages %}
                             {% for message in messages %}
-                                <div class="alert alert-{{ message.tags }} alert-dismissible fade show border-0 shadow-sm" role="alert">
+                                <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags }}{% endif %} alert-dismissible fade show border-0 shadow-sm" role="alert">
                                     {% if message.tags == 'error' %}<i class="bi bi-exclamation-triangle-fill me-2"></i>
                                     {% elif message.tags == 'success' %}<i class="bi bi-check-circle-fill me-2"></i>{% endif %}
                                     {{ message }}
                                     <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
                                 </div>
                             {% endfor %}
+                        {% endif %}
+
+                        {% if form.non_field_errors %}
+                            <div class="alert alert-danger alert-dismissible fade show border-0 shadow-sm" role="alert">
+                                <i class="bi bi-exclamation-triangle-fill me-2"></i>
+                                {{ form.non_field_errors|join:' ' }}
+                                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                            </div>
                         {% endif %}
                     </div>
 
@@ -165,9 +173,9 @@
         </div>
     </div>
 
-    <div class="position-absolute bottom-0 start-50 translate-middle-x w-100 text-center pb-3 animate-fade-in">
+    <footer class="w-100 text-center pb-4 animate-fade-in">
         <p class="text-muted small mb-0">© 2026 RexMarket. Todos los derechos reservados.</p>
-    </div>
+    </footer>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script>
@@ -183,15 +191,29 @@
             }
         }
 
-        // Formateador de RUT
+        // Formateador estricto de RUT: solo dígitos en el cuerpo y K únicamente al final
         const inputRut = document.getElementById("rutInput");
         if (inputRut) {
             inputRut.addEventListener("input", function(e) {
-                let valor = e.target.value.replace(/[^0-9kK]+/g, '').toUpperCase();
-                if (valor.length > 1) {
-                    e.target.value = valor.slice(0, -1) + '-' + valor.slice(-1);
+                let limpio = e.target.value.replace(/[^0-9kK]/g, '').toUpperCase();
+
+                if (limpio === 'K') {
+                    e.target.value = '';
+                    return;
+                }
+
+                if (limpio.length > 1) {
+                    const cuerpo = limpio.slice(0, -1).replace(/K/g, '');
+                    const dv = limpio.slice(-1);
+                    limpio = cuerpo + dv;
+                }
+
+                limpio = limpio.slice(0, 9);
+
+                if (limpio.length > 1) {
+                    e.target.value = limpio.slice(0, -1) + '-' + limpio.slice(-1);
                 } else {
-                    e.target.value = valor;
+                    e.target.value = limpio;
                 }
             });
         }
@@ -229,6 +251,28 @@
             regionSelect.addEventListener("change", actualizarSedes);
             actualizarSedes();
         }
+
+
+        function formatearNombrePropio(input) {
+        if (!input) return;
+        input.addEventListener("input", function(e) {
+            const posCursor = e.target.selectionStart;
+            let limpio = e.target.value.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑüÜ\s]/g, '');
+            limpio = limpio.replace(/^\s+/, '').replace(/\s{2,}/g, ' ');
+            limpio = limpio.toLowerCase().replace(/(^|\s)([a-záéíóúñü])/g, function(_, separador, letra) {
+                return separador + letra.toUpperCase();
+            });
+
+            e.target.value = limpio;
+
+            if (posCursor !== null && posCursor <= limpio.length) {
+                e.target.setSelectionRange(posCursor, posCursor);
+            }
+        });
+    }
+
+    formatearNombrePropio(document.getElementById("firstName"));
+    formatearNombrePropio(document.getElementById("lastName"));
     </script>
 </body>
 </html>

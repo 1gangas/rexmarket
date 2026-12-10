@@ -21,7 +21,8 @@
         transition: all 0.3s ease;
     }
 
-    .django-form input:disabled {
+    .django-form input:disabled,
+    .django-form select:disabled {
         background-color: #e9ecef;
         color: #6c757d;
         border-color: #dee2e6;
@@ -91,8 +92,15 @@
                 </div>
                 
                 <div class="card-body p-4 p-md-5 bg-white django-form">
-                    <form method="POST" enctype="multipart/form-data">
+                    <form method="POST" enctype="multipart/form-data" id="formEditarProducto"
+                          onsubmit="const btn = document.getElementById('btnGuardarEdicion'); btn.disabled = true; btn.textContent = 'Guardando cambios...';">
                         {% csrf_token %}
+
+                        {% if form.non_field_errors %}
+                            <div class="alert alert-danger border-0 shadow-sm mb-4">
+                                <i class="bi bi-exclamation-triangle-fill me-2"></i>{{ form.non_field_errors|join:' ' }}
+                            </div>
+                        {% endif %}
                         
                         <!-- Nombre -->
                         <div class="mb-4">
@@ -112,14 +120,42 @@
                             {% endfor %}
                         </div>
 
-                        <!-- Precio (Bloqueado tras la publicación) -->
+                        <!-- Precio (Editable solo hacia abajo) -->
                         <div class="mb-4">
-                            <label for="{{ form.precio.id_for_label }}" class="form-label fw-bold text-secondary mb-2">
-                                <i class="bi bi-lock-fill text-warning me-1"></i>Precio (No editable)
-                            </label>
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <label for="{{ form.precio.id_for_label }}" class="form-label fw-bold text-secondary mb-0">
+                                    <i class="bi bi-tag-fill text-success me-1"></i>Precio (Solo rebajas permitidas)
+                                </label>
+                                <span class="badge bg-light text-dark border">Actual: ${{ precio_original }}</span>
+                            </div>
+
                             {{ form.precio }}
+
+                            {% for error in form.precio.errors %}
+                                <div class="text-danger small mt-1 fw-semibold"><i class="bi bi-exclamation-triangle-fill me-1"></i>{{ error }}</div>
+                            {% endfor %}
+
+                            <div id="precioErrorCliente" class="text-danger small mt-1 fw-semibold d-none">
+                                <i class="bi bi-exclamation-circle-fill me-1"></i>El nuevo precio no puede superar los ${{ precio_original }}.
+                            </div>
+
+                            <!-- Vista previa en vivo de oferta -->
+                            <div id="previewDescuento" class="mt-2 p-3 rounded-3 border border-success-subtle bg-success-subtle d-none">
+                                <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+                                    <div>
+                                        <span class="badge bg-danger me-1"><i class="bi bi-arrow-down-circle-fill me-1"></i>Bajó de precio</span>
+                                        <span id="previewBadgePct" class="badge bg-success fw-bold">-0% OFF</span>
+                                        <div class="mt-1">
+                                            <span class="text-muted text-decoration-line-through small me-2" id="previewPrecioAnt">$0</span>
+                                            <span class="text-success fw-bold fs-5" id="previewPrecioNuevo">$0</span>
+                                        </div>
+                                    </div>
+                                    <small class="text-success fw-semibold">Así se verá en la tienda</small>
+                                </div>
+                            </div>
+
                             <small class="form-text text-muted mt-1 d-block">
-                                {{ form.precio.help_text|default:"El precio se fija únicamente al crear el producto debido al pago de comisión del 2%." }}
+                                {{ form.precio.help_text|default:"Puedes bajar el precio para vender más rápido. Por la comisión del 2% ya pagada, no se permite subirlo." }}
                             </small>
                         </div>
 
@@ -147,6 +183,11 @@
                                 <i class="bi bi-building me-1 text-danger"></i>Sede INACAP de Entrega
                             </label>
                             {{ form.sede }}
+                            {% if form.sede.help_text %}
+                                <small class="text-muted d-block mt-1">
+                                    <i class="bi bi-lock-fill me-1"></i>{{ form.sede.help_text }}
+                                </small>
+                            {% endif %}
                             {% for error in form.sede.errors %}
                                 <div class="text-danger small mt-1 fw-semibold"><i class="bi bi-exclamation-triangle-fill me-1"></i>{{ error }}</div>
                             {% endfor %}
@@ -170,7 +211,7 @@
                         <div class="d-flex flex-column flex-md-row gap-3">
                             <a href="{% url 'home' %}" class="btn btn-outline-secondary fw-semibold w-100 rounded-3">Inicio</a>
                             <a href="{% url 'detalle_producto' producto.id %}" class="btn btn-outline-secondary fw-semibold w-100 rounded-3">Cancelar</a>
-                            <button type="submit" class="btn btn-success fw-bold w-100 shadow-sm rounded-3">Actualizar Producto</button>
+                            <button type="submit" id="btnGuardarEdicion" class="btn btn-success fw-bold w-100 shadow-sm rounded-3">Actualizar Producto</button>
                         </div>
                     </form>
                 </div>
@@ -178,4 +219,64 @@
         </div>
     </div>
 </div>
+
+<script>
+    document.addEventListener("DOMContentLoaded", function () {
+        const precioInput = document.getElementById("{{ form.precio.id_for_label }}");
+        const precioActualNum = Number("{{ precio_actual_num|default:0 }}");
+        const precioBaseAnchor = Number("{{ producto.precio_anterior_numerico|default:0 }}") || precioActualNum;
+        const previewBox = document.getElementById("previewDescuento");
+        const previewBadgePct = document.getElementById("previewBadgePct");
+        const previewPrecioAnt = document.getElementById("previewPrecioAnt");
+        const previewPrecioNuevo = document.getElementById("previewPrecioNuevo");
+        const errorCliente = document.getElementById("precioErrorCliente");
+        const btnSubmit = document.getElementById("btnGuardarEdicion");
+
+        function formatearMiles(digitosStr) {
+            return digitosStr.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+        }
+
+        function limpiarYFormatearPrecio() {
+            if (!precioInput) return;
+
+            // Elimina letras, puntos manuales, espacios y ceros a la izquierda
+            let digitos = precioInput.value.replace(/\D/g, "").replace(/^0+/, "");
+            digitos = digitos.slice(0, 9);
+
+            // Escribe automáticamente el formato con puntos (ej: 5000 -> 5.000)
+            precioInput.value = digitos ? formatearMiles(digitos) : "";
+
+            const nuevoNum = digitos ? parseInt(digitos, 10) : 0;
+
+            if (nuevoNum > precioActualNum) {
+                errorCliente.classList.remove("d-none");
+                previewBox.classList.add("d-none");
+                precioInput.classList.add("is-invalid");
+                btnSubmit.disabled = true;
+            } else if (nuevoNum > 0 && nuevoNum < precioActualNum) {
+                errorCliente.classList.add("d-none");
+                precioInput.classList.remove("is-invalid");
+                btnSubmit.disabled = false;
+
+                const pct = Math.max(1, Math.round(((precioBaseAnchor - nuevoNum) / precioBaseAnchor) * 100));
+                previewBadgePct.textContent = `-${pct}% OFF`;
+                previewPrecioAnt.textContent = `$${formatearMiles(String(precioBaseAnchor))}`;
+                previewPrecioNuevo.textContent = `$${formatearMiles(String(nuevoNum))}`;
+                previewBox.classList.remove("d-none");
+            } else {
+                errorCliente.classList.add("d-none");
+                previewBox.classList.add("d-none");
+                precioInput.classList.remove("is-invalid");
+                btnSubmit.disabled = (nuevoNum <= 0);
+            }
+        }
+
+        if (precioInput) {
+            precioInput.setAttribute("inputmode", "numeric");
+            precioInput.setAttribute("autocomplete", "off");
+            precioInput.addEventListener("input", limpiarYFormatearPrecio);
+            limpiarYFormatearPrecio();
+        }
+    });
+</script>
 {% endblock %}

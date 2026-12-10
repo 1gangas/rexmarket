@@ -79,6 +79,141 @@
         </div>
     </div>
 
+    <!-- BANDEJA 1: APELACIONES DE SUSPENSIÓN -->
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h4 class="text-warning fw-bold mb-0">
+            <i class="bi bi-envelope-exclamation-fill me-2"></i>Solicitudes de Apelación de Desbaneo
+            <span class="badge {% if apelaciones_pendientes %}bg-warning text-dark{% else %}bg-secondary{% endif %} ms-1">
+                {{ apelaciones_pendientes|length }}
+            </span>
+        </h4>
+    </div>
+
+    <div class="card shadow-sm border-0 mb-4 border-top border-warning border-3 rounded-3">
+        <div class="card-body">
+            {% if apelaciones_pendientes %}
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>#</th>
+                                <th>Estudiante</th>
+                                <th>RUT / Sede</th>
+                                <th>Descargo del Estudiante</th>
+                                <th>Fecha</th>
+                                <th>Resolución</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for ap in apelaciones_pendientes %}
+                            <tr>
+                                <td class="fw-bold">#{{ ap.id }}</td>
+                                <td class="fw-bold">{{ ap.usuario.first_name }} {{ ap.usuario.last_name }}</td>
+                                <td>
+                                    <div>{{ ap.usuario.username }}</div>
+                                    <small class="text-muted">{{ ap.usuario.perfil.sede.nombre|default:"Sin sede" }}</small>
+                                </td>
+                                <td style="max-width: 380px;">
+                                    <p class="small mb-0 text-dark">{{ ap.motivo_estudiante }}</p>
+                                </td>
+                                <td class="small text-muted">{{ ap.fecha_creacion|date:"d/m/Y H:i" }}</td>
+                                <td>
+                                    <div class="d-flex flex-wrap gap-2">
+                                        <a href="{% url 'ver_perfil_admin' ap.usuario.id %}" class="btn btn-info btn-sm text-white fw-semibold">
+                                            <i class="bi bi-eye me-1"></i>Ver Historial
+                                        </a>
+                                        <button type="button" class="btn btn-success btn-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#resolverApelacionModal{{ ap.id }}">
+                                            <i class="bi bi-gavel me-1"></i>Resolver
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <div class="text-center py-3 text-muted small">
+                    <i class="bi bi-check2-circle fs-4 d-block mb-1 text-success"></i>
+                    No hay solicitudes de apelación pendientes de revisión en este momento.
+                </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- BANDEJA 2: SOLICITUDES DE ELIMINACIÓN DE CUENTA -->
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h4 class="text-danger fw-bold mb-0">
+            <i class="bi bi-person-x-fill me-2"></i>Solicitudes de Eliminación de Cuenta
+            <span id="badge-eliminaciones-count" class="badge {% if solicitudes_eliminacion %}bg-danger{% else %}bg-secondary{% endif %} ms-1">
+                {{ solicitudes_eliminacion|length }}
+            </span>
+        </h4>
+    </div>
+
+    <div class="card shadow-sm border-0 mb-5 border-top border-danger border-3 rounded-3">
+        <div class="card-body" id="contenedor-eliminaciones">
+            {% if solicitudes_eliminacion %}
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>#</th>
+                                <th>Estudiante</th>
+                                <th>RUT / Sede</th>
+                                <th>Motivo de Solicitud</th>
+                                <th>Fecha</th>
+                                <th>Resolución</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbody-eliminaciones">
+                            {% for sol in solicitudes_eliminacion %}
+                            <tr id="fila-eliminacion-{{ sol.id }}">
+                                <td class="fw-bold">#{{ sol.id }}</td>
+                                <td class="fw-bold">
+                                    {{ sol.nombre_snapshot }}
+                                    <div class="small text-muted fw-normal">{{ sol.correo_snapshot }}</div>
+                                </td>
+                                <td>
+                                    <div>{{ sol.rut_snapshot }}</div>
+                                    <small class="text-muted">
+                                        {% if sol.usuario and sol.usuario.perfil.sede %}
+                                            {{ sol.usuario.perfil.sede.nombre }}
+                                        {% else %}
+                                            Sin sede
+                                        {% endif %}
+                                    </small>
+                                </td>
+                                <td style="max-width: 380px;">
+                                    <p class="small mb-0 text-dark">{{ sol.motivo }}</p>
+                                </td>
+                                <td class="small text-muted">{{ sol.fecha_creacion|date:"d/m/Y H:i" }}</td>
+                                <td>
+                                    <div class="d-flex flex-wrap gap-2">
+                                        {% if sol.usuario %}
+                                            <a href="{% url 'ver_perfil_admin' sol.usuario.id %}" class="btn btn-info btn-sm text-white fw-semibold">
+                                                <i class="bi bi-eye me-1"></i>Ver Perfil
+                                            </a>
+                                        {% endif %}
+                                        <button type="button" class="btn btn-danger btn-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#resolverEliminacionModal{{ sol.id }}">
+                                            <i class="bi bi-gavel me-1"></i>Revisar
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <div id="empty-eliminaciones" class="text-center py-3 text-muted small">
+                    <i class="bi bi-check2-circle fs-4 d-block mb-1 text-success"></i>
+                    No hay solicitudes de eliminación de cuenta pendientes en este momento.
+                </div>
+            {% endif %}
+        </div>
+    </div>
+
     <!-- TABLA 1: USUARIOS ACTIVOS -->
     <h4 class="text-primary fw-bold mb-3"><i class="bi bi-person-check-fill me-2"></i>Usuarios Activos en Plataforma</h4>
     <div class="card shadow-sm border-0 mb-5 border-top border-primary border-3 rounded-3">
@@ -149,35 +284,8 @@
                                         <i class="bi bi-trash me-1"></i>Eliminar
                                     </button>
                                 </div>
-
-                                <!-- Modal de Suspensión con Motivo para Auditoría -->
-                                <div class="modal fade" id="estadoUserModal{{ usuario.id }}" tabindex="-1" aria-hidden="true">
-                                    <div class="modal-dialog modal-dialog-centered">
-                                        <div class="modal-content border-0 shadow">
-                                            <div class="modal-header bg-warning text-dark">
-                                                <h5 class="modal-title fw-bold"><i class="bi bi-slash-circle me-2"></i>Suspender Cuenta Estudiantil</h5>
-                                                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
-                                            </div>
-                                            <form method="post" action="{% url 'cambiar_estado_usuario' usuario.id %}">
-                                                {% csrf_token %}
-                                                <div class="modal-body">
-                                                    <p class="mb-2">Vas a suspender el acceso de <strong>{{ usuario.first_name }} {{ usuario.last_name }}</strong> ({{ usuario.username }}).</p>
-                                                    <div class="mb-2">
-                                                        <label class="form-label small fw-bold">Motivo de suspensión (quedará en la Bitácora de Auditoría):</label>
-                                                        <textarea name="motivo" class="form-control" rows="2" required placeholder="Ej: Reincidencia en incumplimiento de entregas o reportes confirmados..."></textarea>
-                                                    </div>
-                                                </div>
-                                                <div class="modal-footer border-0">
-                                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-                                                    <button type="submit" class="btn btn-warning fw-bold">Confirmar Suspensión</button>
-                                                </div>
-                                            </form>
-                                        </div>
-                                    </div>
-                                </div>
                             </td>
                         </tr>
-                        {% include 'reportes/modal_eliminar_usuario.html' with user_obj=usuario %}
                         {% endfor %}
                     </tbody>
                 </table>
@@ -211,8 +319,8 @@
                             <td class="text-muted">{{ usuario.username }}</td>
                             <td class="text-muted">{{ usuario.email }}</td>
                             <td class="text-muted small">{{ usuario.perfil.sede.nombre|default:"Sin sede" }}</td>
-                            <td>
-                                <span class="badge bg-dark">{{ usuario.perfil.advertencias|default:3 }} / 3 (Suspendida)</span>
+                           <td>
+                                <span class="badge bg-dark">{{ usuario.perfil.advertencias|default_if_none:0 }} / 3 (Suspendida)</span>
                                 {% with inas=usuario.perfil.inasistencias|default:0 %}
                                     {% if inas > 0 %}
                                         <div class="mt-1">
@@ -234,41 +342,156 @@
                                         <i class="bi bi-trash me-1"></i>Eliminar
                                     </button>
                                 </div>
-
-                                <!-- Modal de Reactivación con Motivo para Auditoría -->
-                                <div class="modal fade" id="reactivarUserModal{{ usuario.id }}" tabindex="-1" aria-hidden="true">
-                                    <div class="modal-dialog modal-dialog-centered">
-                                        <div class="modal-content border-0 shadow">
-                                            <div class="modal-header bg-success text-white">
-                                                <h5 class="modal-title fw-bold"><i class="bi bi-check-circle me-2"></i>Reactivar Cuenta</h5>
-                                                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
-                                            </div>
-                                            <form method="post" action="{% url 'cambiar_estado_usuario' usuario.id %}">
-                                                {% csrf_token %}
-                                                <div class="modal-body">
-                                                    <p class="mb-2">¿Confirmas restaurar el acceso de <strong>{{ usuario.first_name }} {{ usuario.last_name }}</strong> ({{ usuario.username }})?</p>
-                                                    <div class="mb-2">
-                                                        <label class="form-label small fw-bold">Respaldo / Motivo de reactivación (Bitácora de Auditoría):</label>
-                                                        <textarea name="motivo" class="form-control" rows="2" required placeholder="Ej: Apelación revisada y aceptada por administración..."></textarea>
-                                                    </div>
-                                                </div>
-                                                <div class="modal-footer border-0">
-                                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-                                                    <button type="submit" class="btn btn-success fw-bold">Restaurar Acceso</button>
-                                                </div>
-                                            </form>
-                                        </div>
-                                    </div>
-                                </div>
                             </td>
                         </tr>
-                        {% include 'reportes/modal_eliminar_usuario.html' with user_obj=usuario %}
                         {% endfor %}
                     </tbody>
                 </table>
             </div>
         </div>
     </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODALES FUERA DE LAS TABLAS Y CONTENEDORES CON OVERFLOW               -->
+    <!-- ===================================================================== -->
+
+    <!-- Modales de Resolución de Apelación -->
+    {% for ap in apelaciones_pendientes %}
+    <div class="modal fade" id="resolverApelacionModal{{ ap.id }}" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow">
+                <div class="modal-header bg-dark text-white">
+                    <h5 class="modal-title fw-bold">Resolver Apelación #{{ ap.id }}</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <form method="post" action="{% url 'resolver_apelacion_admin' ap.id %}">
+                    {% csrf_token %}
+                    <div class="modal-body">
+                        <p class="small mb-2"><strong>Estudiante:</strong> {{ ap.usuario.first_name }} {{ ap.usuario.last_name }} ({{ ap.usuario.username }})</p>
+                        <div class="p-2 bg-light rounded border small mb-3">
+                            <strong>Descargo:</strong> {{ ap.motivo_estudiante }}
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold">Decisión:</label>
+                            <select name="decision" class="form-select" required>
+                                <option value="aprobar">Aprobar apelación y reactivar cuenta (deja en 2/3 advertencias)</option>
+                                <option value="rechazar">Rechazar apelación y mantener suspensión</option>
+                            </select>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small fw-bold">Fundamento de resolución (se enviará al correo y a Auditoría):</label>
+                            <textarea name="respuesta_admin" class="form-control" rows="3" minlength="8" required placeholder="Escribe el motivo de la aprobación o rechazo..."></textarea>
+                        </div>
+                    </div>
+                    <div class="modal-footer border-0">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="submit" class="btn btn-primary fw-bold">Confirmar Resolución</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+
+    <!-- Modales de Resolución de Solicitud de Eliminación -->
+    {% for sol in solicitudes_eliminacion %}
+    <div class="modal fade" id="resolverEliminacionModal{{ sol.id }}" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow">
+                <div class="modal-header bg-danger text-white">
+                    <h5 class="modal-title fw-bold"><i class="bi bi-person-x-fill me-2"></i>Solicitud de Baja #{{ sol.id }}</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <form method="post" action="{% url 'resolver_solicitud_eliminacion_admin' sol.id %}">
+                    {% csrf_token %}
+                    <div class="modal-body">
+                        <p class="small mb-2"><strong>Estudiante:</strong> {{ sol.nombre_snapshot }} ({{ sol.rut_snapshot }})</p>
+                        <div class="p-2 bg-light rounded border small mb-3">
+                            <strong>Motivo expuesto:</strong> {{ sol.motivo }}
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold">Decisión Administrativa:</label>
+                            <select name="decision" class="form-select" required>
+                                <option value="aprobar">Aprobar y eliminar cuenta definitivamente</option>
+                                <option value="rechazar">Rechazar solicitud y mantener cuenta activa</option>
+                            </select>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small fw-bold">Resolución (se enviará al correo institucional y a Auditoría):</label>
+                            <textarea name="respuesta_admin" class="form-control" rows="3" minlength="8" required placeholder="Ej: Cuenta verificada sin entregas ni reportes pendientes. Baja procesada..."></textarea>
+                        </div>
+                    </div>
+                    <div class="modal-footer border-0">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="submit" class="btn btn-danger fw-bold">Confirmar Decisión</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+
+    <!-- Contenedor para modales recibidos vía WebSocket en tiempo real -->
+    <div id="modales-dinamicos-container"></div>
+
+    <!-- Modales de Suspensión y Eliminación (Usuarios Activos) -->
+    {% for usuario in usuarios_activos %}
+    <div class="modal fade" id="estadoUserModal{{ usuario.id }}" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow">
+                <div class="modal-header bg-warning text-dark">
+                    <h5 class="modal-title fw-bold"><i class="bi bi-slash-circle me-2"></i>Suspender Cuenta Estudiantil</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <form method="post" action="{% url 'cambiar_estado_usuario' usuario.id %}">
+                    {% csrf_token %}
+                    <div class="modal-body">
+                        <p class="mb-2">Vas a suspender el acceso de <strong>{{ usuario.first_name }} {{ usuario.last_name }}</strong> ({{ usuario.username }}).</p>
+                        <div class="mb-2">
+                            <label class="form-label small fw-bold">Motivo de suspensión (quedará en la Bitácora de Auditoría):</label>
+                            <textarea name="motivo" class="form-control" rows="2" required placeholder="Ej: Reincidencia en incumplimiento de entregas o reportes confirmados..."></textarea>
+                        </div>
+                    </div>
+                    <div class="modal-footer border-0">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="submit" class="btn btn-warning fw-bold">Confirmar Suspensión</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    {% include 'reportes/modal_eliminar_usuario.html' with user_obj=usuario %}
+    {% endfor %}
+
+    <!-- Modales de Reactivación y Eliminación (Usuarios Baneados) -->
+    {% for usuario in usuarios_baneados %}
+    <div class="modal fade" id="reactivarUserModal{{ usuario.id }}" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow">
+                <div class="modal-header bg-success text-white">
+                    <h5 class="modal-title fw-bold"><i class="bi bi-check-circle me-2"></i>Reactivar Cuenta</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <form method="post" action="{% url 'cambiar_estado_usuario' usuario.id %}">
+                    {% csrf_token %}
+                    <div class="modal-body">
+                        <p class="mb-2">¿Confirmas restaurar el acceso de <strong>{{ usuario.first_name }} {{ usuario.last_name }}</strong> ({{ usuario.username }})?</p>
+                        <div class="mb-2">
+                            <label class="form-label small fw-bold">Respaldo / Motivo de reactivación (Bitácora de Auditoría):</label>
+                            <textarea name="motivo" class="form-control" rows="2" required placeholder="Ej: Apelación revisada y aceptada por administración..."></textarea>
+                        </div>
+                    </div>
+                    <div class="modal-footer border-0">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="submit" class="btn btn-success fw-bold">Restaurar Acceso</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    {% include 'reportes/modal_eliminar_usuario.html' with user_obj=usuario %}
+    {% endfor %}
+
 </div>
 
 <!-- Contenedor para Alertas Toast en Tiempo Real -->
@@ -281,6 +504,13 @@
             const div = document.createElement('div');
             div.textContent = text;
             return div.innerHTML;
+        }
+
+        function getCsrfToken() {
+            const inputToken = document.querySelector('[name=csrfmiddlewaretoken]');
+            if (inputToken && inputToken.value) return inputToken.value;
+            const match = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
+            return match ? decodeURIComponent(match[1]) : '';
         }
 
         const configIdioma = {
@@ -332,6 +562,111 @@
             toastElem.addEventListener('hidden.bs.toast', () => toastElem.remove());
         }
 
+        function agregarSolicitudEliminacionEnVivo(r) {
+            if (!r || !r.id || document.getElementById(`fila-eliminacion-${r.id}`)) return;
+
+            const badge = document.getElementById('badge-eliminaciones-count');
+            if (badge) {
+                const actual = parseInt(badge.textContent.trim(), 10) || 0;
+                badge.textContent = actual + 1;
+                badge.classList.remove('bg-secondary');
+                badge.classList.add('bg-danger');
+            }
+
+            const emptyBox = document.getElementById('empty-eliminaciones');
+            if (emptyBox) {
+                document.getElementById('contenedor-eliminaciones').innerHTML = `
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>#</th>
+                                    <th>Estudiante</th>
+                                    <th>RUT / Sede</th>
+                                    <th>Motivo de Solicitud</th>
+                                    <th>Fecha</th>
+                                    <th>Resolución</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tbody-eliminaciones"></tbody>
+                        </table>
+                    </div>
+                `;
+            }
+
+            const tbody = document.getElementById('tbody-eliminaciones');
+            if (tbody) {
+                const btnPerfil = r.perfil_url
+                    ? `<a href="${r.perfil_url}" class="btn btn-info btn-sm text-white fw-semibold"><i class="bi bi-eye me-1"></i>Ver Perfil</a>`
+                    : '';
+
+                const filaHtml = `
+                    <tr id="fila-eliminacion-${r.id}" class="table-warning">
+                        <td class="fw-bold">#${r.id}</td>
+                        <td class="fw-bold">
+                            ${escapeHtml(r.usuario_nombre)}
+                            <span class="badge bg-danger ms-1">Nueva</span>
+                        </td>
+                        <td>
+                            <div>${escapeHtml(r.usuario_rut)}</div>
+                            <small class="text-muted">${escapeHtml(r.sede_nombre || 'Sin sede')}</small>
+                        </td>
+                        <td style="max-width: 380px;">
+                            <p class="small mb-0 text-dark">${escapeHtml(r.motivo)}</p>
+                        </td>
+                        <td class="small text-muted">${escapeHtml(r.fecha_display || 'Ahora')}</td>
+                        <td>
+                            <div class="d-flex flex-wrap gap-2">
+                                ${btnPerfil}
+                                <button type="button" class="btn btn-danger btn-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#resolverEliminacionModal${r.id}">
+                                    <i class="bi bi-gavel me-1"></i>Revisar
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+                tbody.insertAdjacentHTML('afterbegin', filaHtml);
+            }
+
+            const modalHtml = `
+                <div class="modal fade" id="resolverEliminacionModal${r.id}" tabindex="-1" aria-hidden="true">
+                    <div class="modal-dialog modal-dialog-centered">
+                        <div class="modal-content border-0 shadow">
+                            <div class="modal-header bg-danger text-white">
+                                <h5 class="modal-title fw-bold"><i class="bi bi-person-x-fill me-2"></i>Solicitud de Baja #${r.id}</h5>
+                                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                            </div>
+                            <form method="post" action="${r.resolver_url}">
+                                <input type="hidden" name="csrfmiddlewaretoken" value="${getCsrfToken()}">
+                                <div class="modal-body">
+                                    <p class="small mb-2"><strong>Estudiante:</strong> ${escapeHtml(r.usuario_nombre)} (${escapeHtml(r.usuario_rut)})</p>
+                                    <div class="p-2 bg-light rounded border small mb-3">
+                                        <strong>Motivo expuesto:</strong> ${escapeHtml(r.motivo)}
+                                    </div>
+                                    <div class="mb-3">
+                                        <label class="form-label small fw-bold">Decisión Administrativa:</label>
+                                        <select name="decision" class="form-select" required>
+                                            <option value="aprobar">Aprobar y eliminar cuenta definitivamente</option>
+                                            <option value="rechazar">Rechazar solicitud y mantener cuenta activa</option>
+                                        </select>
+                                    </div>
+                                    <div class="mb-2">
+                                        <label class="form-label small fw-bold">Resolución (se enviará al correo institucional y a Auditoría):</label>
+                                        <textarea name="respuesta_admin" class="form-control" rows="3" minlength="8" required placeholder="Ej: Cuenta verificada sin entregas ni reportes pendientes. Baja procesada..."></textarea>
+                                    </div>
+                                </div>
+                                <div class="modal-footer border-0">
+                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                                    <button type="submit" class="btn btn-danger fw-bold">Confirmar Decisión</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            `;
+            document.getElementById('modales-dinamicos-container').insertAdjacentHTML('beforeend', modalHtml);
+        }
+
         // Escucha pasiva de alertas mientras el superusuario gestiona cuentas
         const wsScheme = window.location.protocol === "https:" ? "wss" : "ws";
         const socket = new WebSocket(`${wsScheme}://${window.location.host}/ws/admin/reportes/`);
@@ -359,6 +694,11 @@
                     mostrarToastAlerta('Nuevo Reporte de Producto', r.producto_nombre, r.motivo, "{% url 'lista_reportes' %}", 'bg-warning text-dark');
                 } else if (cat === 'COMENTARIO') {
                     mostrarToastAlerta('Nuevo Reporte de Comentario', `En: ${r.producto_nombre}`, r.motivo, "{% url 'reportes_comentarios' %}", 'bg-primary text-white');
+                } else if (cat === 'APELACION') {
+                    mostrarToastAlerta('Nueva Apelación de Cuenta', `${r.usuario_nombre} (${r.usuario_rut})`, r.motivo, "{% url 'gestion_usuarios' %}", 'bg-warning text-dark');
+                } else if (cat === 'ELIMINACION') {
+                    mostrarToastAlerta('Solicitud de Eliminación de Cuenta', `${r.usuario_nombre} (${r.usuario_rut})`, r.motivo, "{% url 'gestion_usuarios' %}", 'bg-danger text-white');
+                    agregarSolicitudEliminacionEnVivo(r);
                 } else {
                     mostrarToastAlerta(`Reporte de Mensaje (${r.tipo_alerta || 'IA'})`, `Por: ${r.reporter_name}`, r.reason, "{% url 'lista_reportes_mensajes' %}", r.tipo_alerta === 'ROJA' ? 'bg-danger text-white' : 'bg-warning text-dark');
                 }

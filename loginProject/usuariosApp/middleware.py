@@ -1,27 +1,40 @@
-from django.contrib.auth import logout
-from django.shortcuts import redirect
 from django.contrib import messages
+from django.contrib.auth import logout
 from django.http import JsonResponse
+from django.shortcuts import redirect
+
 
 class BannedUserMiddleware:
     def __init__(self, get_response):
         self.get_response = get_response
 
     def __call__(self, request):
-        if request.user.is_authenticated and not request.user.is_active:
+        user = getattr(request, 'user', None)
+
+        if user and user.is_authenticated and not user.is_active:
             logout(request)
 
-            # Si la petición es API/AJAX, responder con JSON
-            is_ajax = request.headers.get('x-requested-with') == 'XMLHttpRequest' or request.path.startswith('/api/')
-            if is_ajax or request.content_type == 'application/json':
+            accept_header = request.headers.get('Accept', '')
+            es_peticion_json = (
+                request.headers.get('x-requested-with') == 'XMLHttpRequest'
+                or 'application/json' in accept_header
+                or request.content_type == 'application/json'
+                or request.path.startswith('/api/')
+                or '/messages/' in request.path
+                or '/tracking/' in request.path
+                or request.path.startswith('/toggle-favorito/')
+            )
+
+            if es_peticion_json:
                 return JsonResponse({
                     'banned': True,
                     'error': 'Tu cuenta se encuentra suspendida por infringir las normas de RexMarket.'
                 }, status=403)
 
             messages.error(
-                request, 
-                "Tu cuenta ha sido suspendida por infringir las normas de la comunidad. Para apelar, escribe a oficialrexmarket@gmail.com"
+                request,
+                "Tu cuenta ha sido suspendida por infringir las normas de la comunidad. "
+                "Puedes enviar una solicitud de apelación desde esta pantalla."
             )
             return redirect('login')
 

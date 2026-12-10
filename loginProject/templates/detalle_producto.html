@@ -69,6 +69,10 @@
                             <span class="badge bg-warning text-dark px-3 py-2 shadow sold-overlay-badge fw-bold">
                                 <i class="bi bi-hourglass-split me-1"></i> RESERVADO
                             </span>
+                        {% elif producto.tiene_descuento %}
+                            <span class="badge bg-danger px-3 py-2 shadow sold-overlay-badge fw-bold">
+                                <i class="bi bi-arrow-down-circle-fill me-1"></i> -{{ producto.porcentaje_descuento }}% OFF
+                            </span>
                         {% endif %}
 
                         {% if producto.imagen %}
@@ -88,7 +92,7 @@
                     <!-- Etiquetas superiores y botón reportar -->
                     <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
                         <div class="d-flex flex-wrap gap-2">
-                            <span class="badge bg-secondary text-uppercase">{{ producto.categoria }}</span>
+                            <span class="badge bg-secondary text-uppercase">{{ producto.get_categoria_display|default:producto.categoria }}</span>
                             
                             {% if producto.sede %}
                                 <span class="badge bg-dark">
@@ -108,14 +112,35 @@
                         </div>
                         
                         {% if user.is_authenticated and producto.vendedor != user %}
-                            <button class="btn btn-sm btn-outline-danger border-0 text-decoration-underline" data-bs-toggle="modal" data-bs-target="#reportarModal-{{ producto.id }}">
+                            <button type="button" class="btn btn-sm btn-outline-danger border-0 text-decoration-underline" data-bs-toggle="modal" data-bs-target="#reportarModal-{{ producto.id }}">
                                 <i class="bi bi-flag-fill"></i> Reportar publicación
                             </button>
                         {% endif %}
                     </div>
 
                     <h1 class="fw-bold mb-2 text-dark">{{ producto.nombre }}</h1>
-                    <h2 class="text-success fw-bolder mb-3">${{ producto.precio }}</h2>
+
+                    <!-- Bloque de Precio y Oferta -->
+                   <div class="mb-3">
+    {% if producto.vendido %}
+        <h2 class="text-muted text-decoration-line-through fw-bolder mb-0">${{ producto.precio_formateado }}</h2>
+    {% elif producto.tiene_descuento %}
+        <div class="mb-1 d-flex align-items-center gap-2 flex-wrap">
+            <span class="badge bg-danger px-2 py-1">
+                <i class="bi bi-fire me-1"></i>Bajó de precio
+            </span>
+            <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 fw-bold">
+                Ahorras {{ producto.porcentaje_descuento }}%
+            </span>
+        </div>
+        <div class="text-muted text-decoration-line-through fs-6">
+            Antes: ${{ producto.precio_anterior_formateado }}
+        </div>
+        <h2 class="text-success fw-bolder mb-0">${{ producto.precio_formateado }}</h2>
+    {% else %}
+        <h2 class="text-success fw-bolder mb-0">${{ producto.precio_formateado }}</h2>
+    {% endif %}
+</div>
 
                     <!-- Aviso contextual según la sede del comprador vs sede del producto -->
                     {% if user.is_authenticated and producto.vendedor != user and not producto.vendido %}
@@ -132,7 +157,7 @@
                         {% endif %}
                     {% endif %}
                     
-                    <p class="text-muted mb-4">{{ producto.descripcion }}</p>
+                    <p class="text-muted mb-4">{{ producto.descripcion|linebreaksbr }}</p>
                     
                     <div class="d-flex align-items-center mb-3">
                         <div class="me-3">
@@ -188,9 +213,16 @@
                             {% endif %}
                         {% elif user.is_authenticated and producto.vendedor %}
                             {% if producto.vendedor != user %}
-                                <a href="{% url 'start_conversation' producto.vendedor.id %}?producto_id={{ producto.id }}" class="btn btn-primary btn-lg fw-bold">
-                                    <i class="bi bi-chat-dots me-2"></i> Contactar al Vendedor
-                                </a>
+                                {% if not user.is_staff and not user.is_superuser %}
+                                    <form action="{% url 'start_conversation' producto.vendedor.id %}" method="post"
+                                          onsubmit="const btn = this.querySelector('button[type=submit]'); btn.disabled = true; btn.innerHTML = '<i class=\'bi bi-hourglass-split me-2\'></i>Abriendo chat...';">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="producto_id" value="{{ producto.id }}">
+                                        <button type="submit" class="btn btn-primary btn-lg w-100 fw-bold">
+                                            <i class="bi bi-chat-dots me-2"></i> Contactar al Vendedor
+                                        </button>
+                                    </form>
+                                {% endif %}
                             {% else %}
                                 {% if producto.es_destacado %}
                                     <div class="alert alert-warning text-center fw-bold py-2 mb-0">
@@ -201,8 +233,11 @@
                                         <i class="bi bi-star-fill me-2"></i> Destacar Producto
                                     </a>
                                 {% endif %}
-                                <a href="{% url 'editar_producto' producto.pk %}" class="btn btn-outline-secondary btn-lg">Editar Producto</a>
-                                <form action="{% url 'marcar_producto_vendido' producto.id %}" method="post" onsubmit="return confirm('¿Confirmas que ya vendiste este producto? Seguirá visible con etiqueta VENDIDO durante 7 días.');">
+                                <a href="{% url 'editar_producto' producto.pk %}" class="btn btn-outline-secondary btn-lg">
+                                    <i class="bi bi-pencil-square me-1"></i> Editar Producto
+                                </a>
+                                <form action="{% url 'marcar_producto_vendido' producto.id %}" method="post"
+                                      onsubmit="if (!confirm('¿Confirmas que ya vendiste este producto? Seguirá visible con etiqueta VENDIDO durante 7 días.')) return false; const btn = this.querySelector('button[type=submit]'); btn.disabled = true; btn.innerHTML = '<i class=\'bi bi-hourglass-split me-2\'></i>Procesando...';">
                                     {% csrf_token %}
                                     <button type="submit" class="btn btn-success btn-lg w-100 fw-bold mt-2">
                                         <i class="bi bi-bag-check-fill me-2"></i>Marcar como Vendido
@@ -210,7 +245,7 @@
                                 </form>
                             {% endif %}
                         {% else %}
-                            <a href="{% url 'login' %}?next={{ request.path }}" class="btn btn-outline-primary btn-lg">Inicia sesión para contactar</a>
+                            <a href="{% url 'login' %}?next={{ request.path|urlencode }}" class="btn btn-outline-primary btn-lg">Inicia sesión para contactar</a>
                         {% endif %}
                     </div>
                     
@@ -228,12 +263,12 @@
                 {% for comentario in comentarios %}
                     <div class="comment-bubble position-relative shadow-sm">
                         {% if user.is_authenticated and comentario.usuario != user %}
-                            <button type="button" class="btn btn-sm btn-link text-danger position-absolute top-0 end-0 mt-2 me-2" data-bs-toggle="modal" data-bs-target="#reportarComentarioModal-{{ comentario.id }}">
+                            <button type="button" class="btn btn-sm btn-link text-danger position-absolute top-0 end-0 mt-2 me-2" data-bs-toggle="modal" data-bs-target="#reportarComentarioModal-{{ comentario.id }}" title="Reportar comentario">
                                 <i class="bi bi-flag"></i>
                             </button>
                         {% endif %}
                         
-                        <div class="d-flex justify-content-between align-items-center mb-2">
+                        <div class="d-flex justify-content-between align-items-center mb-2 pe-4">
                             <strong class="text-dark">{{ comentario.usuario.first_name }} {{ comentario.usuario.last_name }}</strong>
                             <small class="text-muted">{{ comentario.fecha_creacion|date:"d M Y" }}</small>
                         </div>
@@ -247,39 +282,17 @@
                                 {% endif %}
                             {% endfor %}
                         </p>
-                        <p class="text-secondary mb-2">{{ comentario.comentario }}</p>
+                        <p class="text-secondary mb-2">{{ comentario.comentario|linebreaksbr }}</p>
                         
-                        {% if user.is_superuser %}
-                            <form action="{% url 'eliminar_comentario' comentario.id %}" method="post" class="mt-2 text-end">
+                        {% if user.is_staff or user.is_superuser %}
+                            <form action="{% url 'eliminar_comentario' comentario.id %}" method="post" class="mt-2 text-end"
+                                  onsubmit="if (!confirm('¿Confirmas eliminar este comentario?')) return false; this.querySelector('button[type=submit]').disabled = true;">
                                 {% csrf_token %}
                                 <button type="submit" class="btn btn-sm btn-outline-danger">
                                     <i class="bi bi-trash"></i> Eliminar
                                 </button>
                             </form>
                         {% endif %}
-                    </div>
-
-                    <div class="modal fade" id="reportarComentarioModal-{{ comentario.id }}" tabindex="-1" aria-hidden="true">
-                        <div class="modal-dialog modal-dialog-centered">
-                            <div class="modal-content border-0 shadow">
-                                <div class="modal-header">
-                                    <h5 class="modal-title">Reportar Comentario</h5>
-                                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                                </div>
-                                <form id="formReporteComentario-{{ comentario.id }}" method="POST" action="{% url 'reportar_comentario' comentario.id %}">
-                                    {% csrf_token %}
-                                    <div class="modal-body">
-                                        <p class="small text-muted mb-3">Comentario de {{ comentario.usuario.first_name }}: "{{ comentario.comentario }}"</p>
-                                        <label for="motivo-{{ comentario.id }}" class="form-label fw-bold">¿Por qué reportas esto?</label>
-                                        <textarea name="motivo" id="motivo-{{ comentario.id }}" rows="3" class="form-control" required></textarea>
-                                    </div>
-                                    <div class="modal-footer">
-                                        <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button>
-                                        <button type="submit" class="btn btn-danger">Enviar Reporte</button>
-                                    </div>
-                                </form>
-                            </div>
-                        </div>
                     </div>
                 {% empty %}
                     <div class="text-center text-muted py-4">
@@ -289,37 +302,35 @@
                 {% endfor %}
             </div>
 
-            {% if user.is_authenticated %}
-                {% if producto.vendedor != user %}
-                    <div class="card shadow-sm border-0 bg-light">
-                        <div class="card-body p-4">
-                            <h5 class="fw-bold mb-3">Deja tu valoración</h5>
-                            <form method="POST">
-                                {% csrf_token %}
-                                <div class="mb-3">
-                                    <label class="form-label text-muted">¿Qué te pareció el producto?</label>
-                                    <textarea name="comentario" class="form-control" rows="3" placeholder="Escribe tu experiencia..." required></textarea>
+            {% if user.is_authenticated and producto.vendedor != user %}
+                <div class="card shadow-sm border-0 bg-light">
+                    <div class="card-body p-4">
+                        <h5 class="fw-bold mb-3">Deja tu valoración</h5>
+                        <form method="POST" onsubmit="const btn = this.querySelector('button[type=submit]'); btn.disabled = true; btn.textContent = 'Enviando...';">
+                            {% csrf_token %}
+                            <div class="mb-3">
+                                <label class="form-label text-muted">¿Qué te pareció el producto?</label>
+                                <textarea name="comentario" class="form-control" rows="3" maxlength="1000" placeholder="Escribe tu experiencia..." required></textarea>
+                            </div>
+                            <div class="row align-items-end">
+                                <div class="col-md-6 mb-3 mb-md-0">
+                                    <label class="form-label text-muted">Puntuación</label>
+                                    <select name="valoracion" class="form-select" required>
+                                        <option value="" disabled selected>Selecciona una nota...</option>
+                                        <option value="5">5 - ¡Excelente!</option>
+                                        <option value="4">4 - Muy bueno</option>
+                                        <option value="3">3 - Bueno</option>
+                                        <option value="2">2 - Regular</option>
+                                        <option value="1">1 - Malo</option>
+                                    </select>
                                 </div>
-                                <div class="row align-items-end">
-                                    <div class="col-md-6 mb-3 mb-md-0">
-                                        <label class="form-label text-muted">Puntuación</label>
-                                        <select name="valoracion" class="form-select" required>
-                                            <option value="" disabled selected>Selecciona una nota...</option>
-                                            <option value="5">5 - ¡Excelente!</option>
-                                            <option value="4">4 - Muy bueno</option>
-                                            <option value="3">3 - Bueno</option>
-                                            <option value="2">2 - Regular</option>
-                                            <option value="1">1 - Malo</option>
-                                        </select>
-                                    </div>
-                                    <div class="col-md-6 text-md-end">
-                                        <button type="submit" class="btn btn-primary px-4 fw-bold">Enviar comentario</button>
-                                    </div>
+                                <div class="col-md-6 text-md-end">
+                                    <button type="submit" class="btn btn-primary px-4 fw-bold">Enviar comentario</button>
                                 </div>
-                            </form>
-                        </div>
+                            </div>
+                        </form>
                     </div>
-                {% endif %}
+                </div>
             {% endif %}
             
             <div class="text-center mt-5">
@@ -329,95 +340,118 @@
     </div>
 </div>
 
-<!-- Modal de Reporte Producto Principal -->
-<div class="modal fade" id="reportarModal-{{ producto.id }}" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content border-0 shadow">
-            <div class="modal-header">
-                <h5 class="modal-title text-danger fw-bold"><i class="bi bi-flag-fill me-2"></i>Reportar Producto</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+<!-- Modales de Reporte de Comentarios (fuera del contenedor de comentarios) -->
+{% if user.is_authenticated %}
+    {% for comentario in comentarios %}
+        {% if comentario.usuario != user %}
+        <div class="modal fade" id="reportarComentarioModal-{{ comentario.id }}" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content border-0 shadow">
+                    <div class="modal-header">
+                        <h5 class="modal-title text-danger fw-bold"><i class="bi bi-flag-fill me-2"></i>Reportar Comentario</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                    </div>
+                    <form id="formReporteComentario-{{ comentario.id }}" method="POST" action="{% url 'reportar_comentario' comentario.id %}">
+                        {% csrf_token %}
+                        <div class="modal-body">
+                            <p class="small text-muted mb-3">Comentario de {{ comentario.usuario.first_name }}: "{{ comentario.comentario|truncatechars:140 }}"</p>
+                            <label for="motivo-{{ comentario.id }}" class="form-label fw-bold">¿Por qué reportas esto?</label>
+                            <textarea name="motivo" id="motivo-{{ comentario.id }}" rows="3" maxlength="500" class="form-control" required></textarea>
+                        </div>
+                        <div class="modal-footer border-0">
+                            <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button>
+                            <button type="submit" class="btn btn-danger fw-semibold">Enviar Reporte</button>
+                        </div>
+                    </form>
+                </div>
             </div>
-            <form id="formReporte-{{ producto.id }}" action="{% url 'reportar_producto' producto.id %}" method="post">
-                {% csrf_token %}
-                <div class="modal-body">
-                    <label class="form-label fw-bold">¿Por qué deseas reportar "{{ producto.nombre }}"?</label>
-                    <textarea name="motivo" class="form-control" rows="4" placeholder="Explica el problema con este anuncio..." required></textarea>
+        </div>
+        {% endif %}
+    {% endfor %}
+
+    <!-- Modal de Reporte Producto Principal -->
+    {% if producto.vendedor != user %}
+    <div class="modal fade" id="reportarModal-{{ producto.id }}" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow">
+                <div class="modal-header">
+                    <h5 class="modal-title text-danger fw-bold"><i class="bi bi-flag-fill me-2"></i>Reportar Producto</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
                 </div>
-                <div class="modal-footer border-0">
-                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button>
-                    <button type="submit" class="btn btn-danger">Enviar Reporte</button>
-                </div>
-            </form>
+                <form id="formReporte-{{ producto.id }}" action="{% url 'reportar_producto' producto.id %}" method="post">
+                    {% csrf_token %}
+                    <div class="modal-body">
+                        <label class="form-label fw-bold">¿Por qué deseas reportar "{{ producto.nombre }}"?</label>
+                        <textarea name="motivo" class="form-control" rows="4" maxlength="500" placeholder="Explica el problema con este anuncio..." required></textarea>
+                    </div>
+                    <div class="modal-footer border-0">
+                        <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="submit" class="btn btn-danger fw-semibold">Enviar Reporte</button>
+                    </div>
+                </form>
+            </div>
         </div>
     </div>
-</div>
+    {% endif %}
+{% endif %}
 
 <script>
-    document.querySelectorAll('form[id^="formReporte-"]').forEach(form => {
-        form.addEventListener('submit', function (e) {
-            e.preventDefault();
-            const url = form.action;
-            const csrfToken = form.querySelector('[name="csrfmiddlewaretoken"]').value;
-            const motivo = form.querySelector('[name="motivo"]').value.trim();
+    document.addEventListener("DOMContentLoaded", function () {
+        function vincularFormularioReporte(selector) {
+            document.querySelectorAll(selector).forEach(form => {
+                form.addEventListener('submit', function (e) {
+                    e.preventDefault();
+                    const submitBtn = form.querySelector('button[type="submit"]');
+                    const motivoInput = form.querySelector('[name="motivo"]');
+                    const csrfInput = form.querySelector('[name="csrfmiddlewaretoken"]');
 
-            fetch(url, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/x-www-form-urlencoded',
-                    'X-CSRFToken': csrfToken
-                },
-                body: new URLSearchParams({ motivo })
-            })
-            .then(response => response.json())
-            .then(data => {
-                if (data.success) {
-                    alert(data.message || "Reporte enviado exitosamente.");
-                    form.reset();
-                    const modalElement = form.closest('.modal');
-                    const modalInstance = bootstrap.Modal.getInstance(modalElement) || new bootstrap.Modal(modalElement);
-                    modalInstance.hide();
-                } else {
-                    alert(data.message || "Error al enviar el reporte.");
-                }
-            })
-            .catch(error => {
-                console.error('Error:', error);
-                alert('Ocurrió un error inesperado al procesar la respuesta.');
-            });
-        });
-    });
+                    const motivo = motivoInput ? motivoInput.value.trim() : '';
+                    if (!motivo) {
+                        alert('Por favor escribe un motivo válido.');
+                        return;
+                    }
 
-    document.addEventListener("DOMContentLoaded", function() {
-        const reportForms = document.querySelectorAll('form[id^="formReporteComentario-"]');
-        reportForms.forEach(form => {
-            form.addEventListener('submit', function(e) {
-                e.preventDefault();
-                const url = form.action;
-                const formData = new FormData(form);
+                    if (submitBtn) submitBtn.disabled = true;
 
-                fetch(url, {
-                    method: 'POST',
-                    body: formData,
-                    headers: { 'X-Requested-With': 'XMLHttpRequest' }
-                })
-                .then(response => response.json())
-                .then(data => {
-                    if (data.success) {
-                        alert(data.message);
+                    fetch(form.action, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/x-www-form-urlencoded',
+                            'X-CSRFToken': csrfInput ? csrfInput.value : '',
+                            'X-Requested-With': 'XMLHttpRequest'
+                        },
+                        body: new URLSearchParams({ motivo })
+                    })
+                    .then(async response => {
+                        const contentType = response.headers.get('content-type') || '';
+                        if (!contentType.includes('application/json')) {
+                            throw new Error('Respuesta inesperada del servidor.');
+                        }
+                        const data = await response.json();
+                        if (!response.ok || !data.success) {
+                            alert(data.message || 'No se pudo enviar el reporte.');
+                            return;
+                        }
+                        alert(data.message || 'Reporte enviado exitosamente.');
                         form.reset();
                         const modalElement = form.closest('.modal');
-                        const modalInstance = bootstrap.Modal.getInstance(modalElement) || new bootstrap.Modal(modalElement);
-                        modalInstance.hide();
-                    } else {
-                        alert(data.message);
-                    }
-                })
-                .catch(error => {
-                    console.error('Error:', error);
-                    alert('Ocurrió un error inesperado al enviar el reporte.');
+                        if (modalElement) {
+                            bootstrap.Modal.getOrCreateInstance(modalElement).hide();
+                        }
+                    })
+                    .catch(error => {
+                        console.error('Error:', error);
+                        alert('Ocurrió un error al procesar el reporte. Intenta nuevamente.');
+                    })
+                    .finally(() => {
+                        if (submitBtn) submitBtn.disabled = false;
+                    });
                 });
             });
-        });
+        }
+
+        vincularFormularioReporte('form[id^="formReporte-"]');
+        vincularFormularioReporte('form[id^="formReporteComentario-"]');
     });
 </script>
 {% endblock %}

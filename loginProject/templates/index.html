@@ -27,7 +27,7 @@
 
 <div class="container mt-4" style="max-width: 85%;">
     <div class="d-flex flex-column flex-md-row justify-content-between align-items-center mb-4 gap-3">
-        <h1 class="text-center mb-5 fw-bold">Catálogo de Productos</h1>
+        <h1 class="text-center mb-0 fw-bold">Catálogo de Productos</h1>
     </div>
 
     <!-- CARRUSEL VIP PREMIUM -->
@@ -43,7 +43,12 @@
             <div id="carrusel-track" class="d-flex gap-4" style="width: max-content;">
                 {% for vip in productos_vip %}
                 <div class="card border-0 shadow-sm flex-shrink-0" style="width: 220px; border-radius: 12px; overflow: hidden;">
-                    <div style="height: 160px; background-color: #f8f9fa;">
+                    <div class="position-relative" style="height: 160px; background-color: #f8f9fa;">
+                        {% if vip.tiene_descuento %}
+                            <span class="badge bg-danger position-absolute top-0 start-0 m-2 fw-bold shadow-sm">
+                                -{{ vip.porcentaje_descuento }}%
+                            </span>
+                        {% endif %}
                         {% if vip.imagen %}
                             <img src="{{ vip.imagen.url }}" alt="{{ vip.nombre }}" class="w-100 h-100" style="object-fit: cover;">
                         {% else %}
@@ -53,13 +58,18 @@
                         {% endif %}
                     </div>
                     
-                    <div class="card-body p-3 text-center">
+                    <div class="card-body p-3 text-center d-flex flex-column">
                         {% if vip.sede %}
-                            <span class="badge bg-dark mb-1" style="font-size: 0.7rem;">{{ vip.sede.nombre }}</span>
+                            <span class="badge bg-dark mb-1 align-self-center" style="font-size: 0.7rem;">{{ vip.sede.nombre }}</span>
                         {% endif %}
-                        <h6 class="card-title text-truncate fw-bold mb-1" title="{{ vip.nombre }}">{{ vip.nombre }}</h6>
-                        <p class="text-success fw-bold fs-5 mb-3">${{ vip.precio }}</p>
-                        <a href="{% url 'detalle_producto' vip.id %}" class="btn btn-warning fw-bold w-100 text-dark" style="border-radius: 8px;">
+                       <h6 class="card-title text-truncate fw-bold mb-1" title="{{ vip.nombre }}">{{ vip.nombre }}</h6>
+{% if vip.tiene_descuento %}
+    <div class="small text-muted text-decoration-line-through">${{ vip.precio_anterior_formateado }}</div>
+    <p class="text-success fw-bold fs-5 mb-3">${{ vip.precio_formateado }}</p>
+{% else %}
+    <p class="text-success fw-bold fs-5 mb-3">${{ vip.precio_formateado }}</p>
+{% endif %}
+                        <a href="{% url 'detalle_producto' vip.id %}" class="btn btn-warning fw-bold w-100 text-dark mt-auto" style="border-radius: 8px;">
                             Ver Producto
                         </a>
                     </div>
@@ -83,6 +93,10 @@
                     {% elif producto.reservado %}
                         <span class="badge bg-warning text-dark position-absolute top-0 start-0 m-2 z-1 fw-bold shadow px-3 py-2">
                             <i class="bi bi-hourglass-split me-1"></i>RESERVADO
+                        </span>
+                    {% elif producto.tiene_descuento %}
+                        <span class="badge bg-danger position-absolute top-0 start-0 m-2 z-1 fw-bold shadow-sm px-2 py-1">
+                            <i class="bi bi-arrow-down-circle-fill me-1"></i>Bajó de precio (-{{ producto.porcentaje_descuento }}%)
                         </span>
                     {% elif producto.es_destacado %}
                         <span class="badge bg-warning text-dark position-absolute top-0 start-0 m-2 z-1 fw-bold shadow-sm">
@@ -123,12 +137,29 @@
                                 <i class="bi bi-truck"></i> Envío
                             </span>
                         {% endif %}
+                        {% if producto.es_destacado and producto.tiene_descuento and not producto.vendido and not producto.reservado %}
+                            <span class="badge bg-warning text-dark">
+                                <i class="bi bi-lightning-fill"></i> Destacado
+                            </span>
+                        {% endif %}
                     </div>
 
                     <h5 class="card-title text-dark fw-bold mb-1">{{ producto.nombre }}</h5>
-                    <p class="card-text fw-bold {% if producto.vendido %}text-muted text-decoration-line-through{% elif producto.reservado %}text-warning-emphasis{% else %}text-success{% endif %} fs-4 mb-2">
-                        ${{ producto.precio }}
-                    </p>
+
+{% if producto.vendido %}
+    <p class="card-text fw-bold text-muted text-decoration-line-through fs-4 mb-2">
+        ${{ producto.precio_formateado }}
+    </p>
+{% elif producto.tiene_descuento %}
+    <div class="d-flex align-items-baseline gap-2 mb-2">
+        <span class="text-muted text-decoration-line-through small">${{ producto.precio_anterior_formateado }}</span>
+        <span class="fw-bold {% if producto.reservado %}text-warning-emphasis{% else %}text-success{% endif %} fs-4">${{ producto.precio_formateado }}</span>
+    </div>
+{% else %}
+    <p class="card-text fw-bold {% if producto.reservado %}text-warning-emphasis{% else %}text-success{% endif %} fs-4 mb-2">
+        ${{ producto.precio_formateado }}
+    </p>
+{% endif %}
                     
                     <p class="card-text text-muted small mb-3">
                         Valoración: 
@@ -148,7 +179,7 @@
                                 {% endif %}
                             </a>
                             
-                            {% if producto.vendedor == user or user.is_superuser %}
+                           {% if user.is_superuser or producto.vendedor == user and not producto.vendido and not producto.reservado %}
                                 <a href="{% url 'editar_producto' producto.pk %}" class="btn btn-outline-warning fw-bold" title="Editar">
                                     <i class="bi bi-pencil-square"></i>
                                 </a>
@@ -160,30 +191,6 @@
                     </div>
                 </div>
             </div>
-
-            {% if producto.vendedor == user or user.is_superuser %}
-            <div class="modal fade" id="deleteModal{{ producto.pk }}" tabindex="-1" aria-hidden="true">
-                <div class="modal-dialog modal-dialog-centered">
-                    <div class="modal-content border-0 shadow">
-                        <div class="modal-header border-0 pb-0">
-                            <h5 class="modal-title fw-bold text-danger"><i class="bi bi-trash me-2"></i>Confirmar eliminación</h5>
-                            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                        </div>
-                        <div class="modal-body">
-                            ¿Estás seguro de que deseas eliminar el producto "<strong>{{ producto.nombre }}</strong>"?
-                        </div>
-                        <div class="modal-footer border-0 pt-0">
-                            <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button>
-                            <form action="{% url 'eliminar_producto' producto.pk %}" method="post">
-                                {% csrf_token %}
-                                <button type="submit" class="btn btn-danger fw-bold">Eliminar producto</button>
-                            </form>
-                        </div>
-                    </div>
-                </div>
-            </div>
-            {% endif %}
-
         </div>
         {% empty %}
         <div class="col-12 py-5 text-center">
@@ -195,16 +202,43 @@
         {% endfor %}
     </div>
 
+    <!-- Modales de Eliminación (fuera de la grilla para evitar conflictos de z-index) -->
+    {% for producto in page_obj %}
+        {% if producto.vendedor == user or user.is_superuser %}
+        <div class="modal fade" id="deleteModal{{ producto.pk }}" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content border-0 shadow">
+                    <div class="modal-header border-0 pb-0">
+                        <h5 class="modal-title fw-bold text-danger"><i class="bi bi-trash me-2"></i>Confirmar eliminación</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                    </div>
+                    <div class="modal-body">
+                        ¿Estás seguro de que deseas eliminar el producto "<strong>{{ producto.nombre }}</strong>"?
+                    </div>
+                    <div class="modal-footer border-0 pt-0">
+                        <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button>
+                        <form action="{% url 'eliminar_producto' producto.pk %}" method="post"
+                              onsubmit="const btn = this.querySelector('button[type=submit]'); btn.disabled = true; btn.textContent = 'Eliminando...';">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-danger fw-bold">Eliminar producto</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+    {% endfor %}
+
     <!-- PAGINACIÓN -->
     {% if page_obj.paginator.num_pages > 1 %}
     <nav aria-label="Paginación de productos" class="my-5">
         <ul class="pagination justify-content-center">
             {% if page_obj.has_previous %}
             <li class="page-item">
-                <a class="page-link" href="?page=1{% if query %}&q={{ query }}{% endif %}{% if categoria_seleccionada %}&categoria={{ categoria_seleccionada }}{% endif %}{% if ordenar_por %}&ordenar_por={{ ordenar_por }}{% endif %}{% if sede_seleccionada %}&sede={{ sede_seleccionada }}{% endif %}">&laquo; Primera</a>
+                <a class="page-link" href="?page=1{% if query %}&q={{ query|urlencode }}{% endif %}{% if categoria_seleccionada %}&categoria={{ categoria_seleccionada|urlencode }}{% endif %}{% if ordenar_por %}&ordenar_por={{ ordenar_por|urlencode }}{% endif %}{% if sede_seleccionada %}&sede={{ sede_seleccionada|urlencode }}{% endif %}">&laquo; Primera</a>
             </li>
             <li class="page-item">
-                <a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if query %}&q={{ query }}{% endif %}{% if categoria_seleccionada %}&categoria={{ categoria_seleccionada }}{% endif %}{% if ordenar_por %}&ordenar_por={{ ordenar_por }}{% endif %}{% if sede_seleccionada %}&sede={{ sede_seleccionada }}{% endif %}">&lsaquo; Anterior</a>
+                <a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if query %}&q={{ query|urlencode }}{% endif %}{% if categoria_seleccionada %}&categoria={{ categoria_seleccionada|urlencode }}{% endif %}{% if ordenar_por %}&ordenar_por={{ ordenar_por|urlencode }}{% endif %}{% if sede_seleccionada %}&sede={{ sede_seleccionada|urlencode }}{% endif %}">&lsaquo; Anterior</a>
             </li>
             {% endif %}
 
@@ -212,16 +246,16 @@
                 {% if num == page_obj.number %}
                     <li class="page-item active"><span class="page-link">{{ num }}</span></li>
                 {% elif num > page_obj.number|add:'-3' and num < page_obj.number|add:'3' %} 
-                    <li class="page-item"><a class="page-link" href="?page={{ num }}{% if query %}&q={{ query }}{% endif %}{% if categoria_seleccionada %}&categoria={{ categoria_seleccionada }}{% endif %}{% if ordenar_por %}&ordenar_por={{ ordenar_por }}{% endif %}{% if sede_seleccionada %}&sede={{ sede_seleccionada }}{% endif %}">{{ num }}</a></li>
+                    <li class="page-item"><a class="page-link" href="?page={{ num }}{% if query %}&q={{ query|urlencode }}{% endif %}{% if categoria_seleccionada %}&categoria={{ categoria_seleccionada|urlencode }}{% endif %}{% if ordenar_por %}&ordenar_por={{ ordenar_por|urlencode }}{% endif %}{% if sede_seleccionada %}&sede={{ sede_seleccionada|urlencode }}{% endif %}">{{ num }}</a></li>
                 {% endif %}
             {% endfor %}
 
             {% if page_obj.has_next %}
             <li class="page-item">
-                <a class="page-link" href="?page={{ page_obj.next_page_number }}{% if query %}&q={{ query }}{% endif %}{% if categoria_seleccionada %}&categoria={{ categoria_seleccionada }}{% endif %}{% if ordenar_por %}&ordenar_por={{ ordenar_por }}{% endif %}{% if sede_seleccionada %}&sede={{ sede_seleccionada }}{% endif %}">Siguiente &rsaquo;</a>
+                <a class="page-link" href="?page={{ page_obj.next_page_number }}{% if query %}&q={{ query|urlencode }}{% endif %}{% if categoria_seleccionada %}&categoria={{ categoria_seleccionada|urlencode }}{% endif %}{% if ordenar_por %}&ordenar_por={{ ordenar_por|urlencode }}{% endif %}{% if sede_seleccionada %}&sede={{ sede_seleccionada|urlencode }}{% endif %}">Siguiente &rsaquo;</a>
             </li>
             <li class="page-item">
-                <a class="page-link" href="?page={{ page_obj.paginator.num_pages }}{% if query %}&q={{ query }}{% endif %}{% if categoria_seleccionada %}&categoria={{ categoria_seleccionada }}{% endif %}{% if ordenar_por %}&ordenar_por={{ ordenar_por }}{% endif %}{% if sede_seleccionada %}&sede={{ sede_seleccionada }}{% endif %}">Última &raquo;</a>
+                <a class="page-link" href="?page={{ page_obj.paginator.num_pages }}{% if query %}&q={{ query|urlencode }}{% endif %}{% if categoria_seleccionada %}&categoria={{ categoria_seleccionada|urlencode }}{% endif %}{% if ordenar_por %}&ordenar_por={{ ordenar_por|urlencode }}{% endif %}{% if sede_seleccionada %}&sede={{ sede_seleccionada|urlencode }}{% endif %}">Última &raquo;</a>
             </li>
             {% endif %}
         </ul>
@@ -230,33 +264,48 @@
 </div>
 
 <script>
+    function getCookie(name) {
+        const match = document.cookie.match(new RegExp('(?:^|;\\s*)' + name + '=([^;]+)'));
+        return match ? decodeURIComponent(match[1]) : '';
+    }
+
     function toggleFavorito(productoId, buttonElement) {
+        if (buttonElement.disabled) return;
+        buttonElement.disabled = true;
+
         fetch("{% url 'toggle_favorito' %}", {
             method: "POST",
             headers: {
-                "X-CSRFToken": "{{ csrf_token }}",
+                "X-CSRFToken": getCookie("csrftoken"),
                 "Content-Type": "application/json",
+                "X-Requested-With": "XMLHttpRequest"
             },
             body: JSON.stringify({ producto_id: productoId }),
         })
-        .then(response => response.json())
-        .then(data => {
-            if (data.success) {
-                const icon = buttonElement.querySelector('i');
-                if (data.action === 'added') {
-                    buttonElement.classList.remove('btn-light', 'text-secondary');
-                    buttonElement.classList.add('btn-warning');
-                    icon.className = 'bi bi-star-fill text-dark fs-6';
-                } else {
-                    buttonElement.classList.remove('btn-warning');
-                    buttonElement.classList.add('btn-light', 'text-secondary');
-                    icon.className = 'bi bi-star fs-6';
-                }
-            } else {
+        .then(async response => {
+            const data = await response.json();
+            if (!response.ok || !data.success) {
                 alert(data.error || "Ocurrió un error al actualizar favoritos.");
+                return;
+            }
+            const icon = buttonElement.querySelector('i');
+            if (data.action === 'added') {
+                buttonElement.classList.remove('btn-light', 'text-secondary');
+                buttonElement.classList.add('btn-warning');
+                icon.className = 'bi bi-star-fill text-dark fs-6';
+            } else {
+                buttonElement.classList.remove('btn-warning');
+                buttonElement.classList.add('btn-light', 'text-secondary');
+                icon.className = 'bi bi-star fs-6';
             }
         })
-        .catch(error => console.error("Error:", error));
+        .catch(error => {
+            console.error("Error:", error);
+            alert("No se pudo conectar con el servidor.");
+        })
+        .finally(() => {
+            buttonElement.disabled = false;
+        });
     }
 
     document.addEventListener("DOMContentLoaded", function() {

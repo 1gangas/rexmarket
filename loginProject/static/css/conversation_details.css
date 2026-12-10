@@ -9,7 +9,7 @@ footer, .footer {
     display: none !important;
 }
 
-/* CONTENEDOR PRINCIPAL FIX: Calcula la altura exacta respetando el Navbar */
+/* CONTENEDOR PRINCIPAL FIX*/
 .chat-container-fullscreen {
     position: fixed;
     top: 65px; 
@@ -17,14 +17,14 @@ footer, .footer {
     left: 0;
     right: 0;
     width: 100%;
-    height: calc(100vh - 65px) !important;
+    height: calc(100vh - 65px); /* Fallback para navegadores antiguos */
+    height: calc(100dvh - 65px) !important;
     background-color: #e5ddd5;
     background-image: url('https://www.transparenttextures.com/patterns/cubes.png');
     display: flex;
     flex-direction: column;
     z-index: 1000;
 }
-
 /* Transparencia para contenedores padre de base.html */
 main, #contenido-principal, .pb-5 { 
     background-color: transparent !important;
@@ -38,7 +38,8 @@ main, #contenido-principal, .pb-5 {
         transform: translateX(-50%);
         top: 75px;
         bottom: 15px;
-        height: calc(100vh - 90px) !important;
+        height: calc(100vh - 90px);
+        height: calc(100dvh - 90px) !important;
         box-shadow: 0 0 40px rgba(0,0,0,0.2); 
         border-left: 1px solid #aebac1;
         border-right: 1px solid #aebac1;
@@ -46,7 +47,6 @@ main, #contenido-principal, .pb-5 {
         overflow: hidden;
     }
 }
-
 /* Encabezado */
 .chat-header-custom {
     background-color: #0d6efd;
@@ -117,9 +117,10 @@ main, #contenido-principal, .pb-5 {
 /* Área del input fija en la parte inferior */
 .chat-input-area {
     background-color: #f0f0f0;
-    padding: 12px 15px;
+    padding: 10px 15px !important;
+    padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)) !important;
     z-index: 10;
-    flex-shrink: 0; /* Asegura que el cuadro de envío nunca se despliegue fuera */
+    flex-shrink: 0;
 }
 
 .chat-input-area input {

@@ -30,22 +30,38 @@ Mi Perfil y Seguimiento | RexMarket
           <div class="row g-0">
             <div class="col-md-4 gradient-custom text-center text-white p-4 d-flex flex-column align-items-center justify-content-center"
               style="border-top-left-radius: .75rem; border-bottom-left-radius: .75rem;">
-              <img src="https://mdbcdn.b-cdn.net/img/Photos/new-templates/bootstrap-chat/ava1-bg.webp"
-                alt="Avatar" class="img-fluid rounded-circle mb-3 border border-3 border-white shadow-sm" style="width: 120px;" />
+              <div class="rounded-circle bg-white text-warning d-flex align-items-center justify-content-center mb-3 border border-3 border-white shadow-sm"
+                   style="width: 112px; height: 112px;" aria-hidden="true">
+                <i class="bi bi-person-fill" style="font-size: 3.75rem; color: #ff6b22;"></i>
+              </div>
               <h5 class="fs-4 fw-bold mb-1">{{ user.first_name }} {{ user.last_name }}</h5>
               <span class="badge bg-light text-dark mb-3">
                 <i class="bi bi-building me-1 text-danger"></i>{{ user.perfil.sede.nombre|default:"Sede no asignada" }}
               </span>
 
-              <button type="button" class="btn btn-outline-light btn-sm mt-1" data-bs-toggle="modal" data-bs-target="#deleteAccountModal">
-                <i class="bi bi-trash3 me-1"></i>Eliminar Cuenta
-              </button>
+              {% if not user.is_staff and not user.is_superuser %}
+                {% if solicitud_eliminacion %}
+                  <span class="badge bg-warning text-dark px-3 py-2 mt-1 shadow-sm">
+                    <i class="bi bi-hourglass-split me-1"></i>Eliminación en revisión
+                  </span>
+                {% else %}
+                  <button type="button" class="btn btn-outline-light btn-sm mt-1" data-bs-toggle="modal" data-bs-target="#deleteAccountModal">
+                    <i class="bi bi-person-x me-1"></i>Solicitar Eliminación de Cuenta
+                  </button>
+                {% endif %}
+              {% endif %}
             </div>
 
             <div class="col-md-8 bg-white" style="border-top-right-radius: .75rem; border-bottom-right-radius: .75rem;">
               <div class="card-body p-4">
                 <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-3">
-                  <h6 class="fs-5 fw-bold mb-0">Información de Estudiante</h6>
+                  <h6 class="fs-5 fw-bold mb-0">
+                    {% if user.is_staff or user.is_superuser %}
+                      Información de Administrador
+                    {% else %}
+                      Información de Estudiante
+                    {% endif %}
+                  </h6>
                   {% if pedidos_activos_count > 0 %}
                     <span class="badge bg-primary rounded-pill px-3 py-2">
                       <i class="bi bi-truck me-1"></i>{{ pedidos_activos_count }} seguimiento{{ pedidos_activos_count|pluralize:"s" }} activo{{ pedidos_activos_count|pluralize:"s" }}
@@ -75,7 +91,7 @@ Mi Perfil y Seguimiento | RexMarket
                 <h6 class="fs-6 fw-bold border-bottom pb-2 mb-2 text-secondary">Estado y Conducta en Plataforma</h6>
                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
                   <div>
-                    {% with adv=user.perfil.advertencias %}
+                    {% with adv=user.perfil.advertencias|default:0 %}
                       {% if adv == 0 %}
                         <span class="badge bg-success fs-6 py-2 px-3">0 / 3 Advertencias (Cuenta Limpia)</span>
                       {% elif adv == 1 %}
@@ -98,17 +114,17 @@ Mi Perfil y Seguimiento | RexMarket
         <div class="card shadow-sm border-0 p-3 p-md-4 mb-4" style="border-radius: .75rem;">
           <ul class="nav nav-pills mb-4 border-bottom pb-3 gap-2" id="profileTrackingTabs" role="tablist">
             <li class="nav-item" role="presentation">
-              <button class="nav-link active" id="tab-compras-btn" data-bs-toggle="pill" data-bs-target="#tab-compras" type="button" role="tab">
+              <button class="nav-link active" id="tab-compras-btn" data-bs-toggle="pill" data-bs-target="#tab-compras" type="button" role="tab" aria-controls="tab-compras" aria-selected="true">
                 <i class="bi bi-bag-check-fill me-1"></i>Mis Compras ({{ mis_compras|length }})
               </button>
             </li>
             <li class="nav-item" role="presentation">
-              <button class="nav-link" id="tab-ventas-btn" data-bs-toggle="pill" data-bs-target="#tab-ventas" type="button" role="tab">
+              <button class="nav-link" id="tab-ventas-btn" data-bs-toggle="pill" data-bs-target="#tab-ventas" type="button" role="tab" aria-controls="tab-ventas" aria-selected="false">
                 <i class="bi bi-box-seam-fill me-1"></i>Mis Ventas y Entregas ({{ mis_ventas|length }})
               </button>
             </li>
             <li class="nav-item" role="presentation">
-              <button class="nav-link" id="tab-productos-btn" data-bs-toggle="pill" data-bs-target="#tab-productos" type="button" role="tab">
+              <button class="nav-link" id="tab-productos-btn" data-bs-toggle="pill" data-bs-target="#tab-productos" type="button" role="tab" aria-controls="tab-productos" aria-selected="false">
                 <i class="bi bi-tags-fill me-1"></i>Mis Publicaciones ({{ mis_productos|length }})
               </button>
             </li>
@@ -116,7 +132,7 @@ Mi Perfil y Seguimiento | RexMarket
 
           <div class="tab-content" id="profileTrackingTabsContent">
             <!-- PESTAÑA 1: MIS COMPRAS -->
-            <div class="tab-pane fade show active" id="tab-compras" role="tabpanel">
+            <div class="tab-pane fade show active" id="tab-compras" role="tabpanel" aria-labelledby="tab-compras-btn">
               {% if mis_compras %}
                 <div class="table-responsive">
                   <table class="table table-hover align-middle mb-0">
@@ -133,7 +149,7 @@ Mi Perfil y Seguimiento | RexMarket
                       {% for pedido in mis_compras %}
                         <tr>
                           <td class="fw-bold">
-                            {% if pedido.conversacion.producto %}
+                            {% if pedido.conversacion and pedido.conversacion.producto %}
                               {{ pedido.conversacion.producto.nombre }}
                               <div class="small text-success">${{ pedido.conversacion.producto.precio }}</div>
                             {% else %}
@@ -149,24 +165,27 @@ Mi Perfil y Seguimiento | RexMarket
                               {% endif %}
                             {% else %}
                               <span class="badge bg-light text-dark border"><i class="bi bi-geo-alt-fill text-danger me-1"></i>{{ pedido.lugar_nombre }}</span>
-                              {% if pedido.estado != 'completado' and pedido.estado != 'cancelado_inasistencia' and pedido.estado != 'rechazado' %}
-                                <div class="small text-success fw-bold mt-1">PIN: {{ pedido.pin_seguridad }}</div>
-                              {% endif %}
                             {% endif %}
                           </td>
                           <td>
                             {% if pedido.estado == 'completado' %}
                               <span class="badge bg-success">{{ pedido.get_estado_display }}</span>
-                            {% elif pedido.estado == 'cancelado_inasistencia' or pedido.estado == 'rechazado' %}
+                            {% elif pedido.estado == 'cancelado_inasistencia' or pedido.estado == 'rechazado' or pedido.estado == 'cancelado_admin' %}
                               <span class="badge bg-danger">{{ pedido.get_estado_display }}</span>
+                            {% elif pedido.estado == 'expirado' %}
+                              <span class="badge bg-secondary">{{ pedido.get_estado_display }}</span>
                             {% else %}
                               <span class="badge bg-primary">{{ pedido.get_estado_display }}</span>
                             {% endif %}
                           </td>
                           <td class="text-end">
-                            <a href="{% url 'conversation_detail' pedido.conversacion.id %}" class="btn btn-sm btn-primary fw-semibold">
-                              <i class="bi bi-chat-dots-fill me-1"></i>Ir al Seguimiento
-                            </a>
+                            {% if pedido.conversacion %}
+                              <a href="{% url 'conversation_detail' pedido.conversacion.id %}" class="btn btn-sm btn-primary fw-semibold">
+                                <i class="bi bi-chat-dots-fill me-1"></i>Ir al Seguimiento
+                              </a>
+                            {% else %}
+                              <span class="text-muted small">Sin chat asociado</span>
+                            {% endif %}
                           </td>
                         </tr>
                       {% endfor %}
@@ -181,7 +200,7 @@ Mi Perfil y Seguimiento | RexMarket
             </div>
 
             <!-- PESTAÑA 2: MIS VENTAS Y ENTREGAS -->
-            <div class="tab-pane fade" id="tab-ventas" role="tabpanel">
+            <div class="tab-pane fade" id="tab-ventas" role="tabpanel" aria-labelledby="tab-ventas-btn">
               {% if mis_ventas %}
                 <div class="table-responsive">
                   <table class="table table-hover align-middle mb-0">
@@ -198,7 +217,7 @@ Mi Perfil y Seguimiento | RexMarket
                       {% for pedido in mis_ventas %}
                         <tr>
                           <td class="fw-bold">
-                            {% if pedido.conversacion.producto %}
+                            {% if pedido.conversacion and pedido.conversacion.producto %}
                               {{ pedido.conversacion.producto.nombre }}
                               <div class="small text-success">${{ pedido.conversacion.producto.precio }}</div>
                             {% else %}
@@ -217,16 +236,22 @@ Mi Perfil y Seguimiento | RexMarket
                           <td>
                             {% if pedido.estado == 'completado' %}
                               <span class="badge bg-success">{{ pedido.get_estado_display }}</span>
-                            {% elif pedido.estado == 'cancelado_inasistencia' or pedido.estado == 'rechazado' %}
+                            {% elif pedido.estado == 'cancelado_inasistencia' or pedido.estado == 'rechazado' or pedido.estado == 'cancelado_admin' %}
                               <span class="badge bg-danger">{{ pedido.get_estado_display }}</span>
+                            {% elif pedido.estado == 'expirado' %}
+                              <span class="badge bg-secondary">{{ pedido.get_estado_display }}</span>
                             {% else %}
                               <span class="badge bg-warning text-dark">{{ pedido.get_estado_display }}</span>
                             {% endif %}
                           </td>
                           <td class="text-end">
-                            <a href="{% url 'conversation_detail' pedido.conversacion.id %}" class="btn btn-sm btn-outline-primary fw-semibold">
-                              <i class="bi bi-box-arrow-up-right me-1"></i>Gestionar Entrega
-                            </a>
+                            {% if pedido.conversacion %}
+                              <a href="{% url 'conversation_detail' pedido.conversacion.id %}" class="btn btn-sm btn-outline-primary fw-semibold">
+                                <i class="bi bi-box-arrow-up-right me-1"></i>Gestionar Entrega
+                              </a>
+                            {% else %}
+                              <span class="text-muted small">Sin chat asociado</span>
+                            {% endif %}
                           </td>
                         </tr>
                       {% endfor %}
@@ -241,7 +266,7 @@ Mi Perfil y Seguimiento | RexMarket
             </div>
 
             <!-- PESTAÑA 3: MIS PUBLICACIONES -->
-            <div class="tab-pane fade" id="tab-productos" role="tabpanel">
+            <div class="tab-pane fade" id="tab-productos" role="tabpanel" aria-labelledby="tab-productos-btn">
               {% if mis_productos %}
                 <div class="table-responsive">
                   <table class="table table-hover align-middle mb-0">
@@ -276,8 +301,12 @@ Mi Perfil y Seguimiento | RexMarket
                           <td>
                             {% if prod.vendido %}
                               <span class="badge bg-secondary">Vendido</span>
+                            {% elif prod.cancelado %}
+                              <span class="badge bg-danger">Cancelado</span>
                             {% elif not prod.comision_pagada %}
                               <span class="badge bg-warning text-dark">Pago 2% Pendiente</span>
+                            {% elif prod.reservado %}
+                              <span class="badge bg-info text-dark">Reservado</span>
                             {% elif prod.activo %}
                               <span class="badge bg-success">Publicado</span>
                             {% else %}
@@ -285,10 +314,13 @@ Mi Perfil y Seguimiento | RexMarket
                             {% endif %}
                           </td>
                           <td class="text-end">
-                            {% if not prod.comision_pagada and not prod.vendido %}
-                              <a href="{% url 'reintentar_pago_comision' prod.id %}" class="btn btn-sm btn-warning fw-bold">
-                                <i class="bi bi-credit-card me-1"></i>Pagar 2%
-                              </a>
+                            {% if not prod.comision_pagada and not prod.vendido and not prod.cancelado %}
+                              <form method="post" action="{% url 'reintentar_pago_comision' prod.id %}" class="d-inline">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-sm btn-warning fw-bold">
+                                  <i class="bi bi-credit-card me-1"></i>Pagar 2%
+                                </button>
+                              </form>
                             {% else %}
                               <a href="{% url 'detalle_producto' prod.id %}" class="btn btn-sm btn-outline-primary px-3">
                                 Ver
@@ -314,26 +346,61 @@ Mi Perfil y Seguimiento | RexMarket
   </div>
 </section>
 
-<!-- Modal de Confirmación -->
+{% if not user.is_staff and not user.is_superuser and not solicitud_eliminacion %}
+<!-- Modal de Solicitud de Eliminación de Cuenta -->
 <div class="modal fade" id="deleteAccountModal" tabindex="-1" aria-labelledby="deleteAccountModalLabel" aria-hidden="true">
-  <div class="modal-dialog">
-    <div class="modal-content">
-      <div class="modal-header">
-        <h5 class="modal-title" id="deleteAccountModalLabel">Confirmar Eliminación</h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content border-0 shadow">
+      <div class="modal-header bg-danger text-white">
+        <h5 class="modal-title fw-bold" id="deleteAccountModalLabel">
+          <i class="bi bi-person-x-fill me-2"></i>Solicitar Eliminación de Cuenta
+        </h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
       </div>
-      <div class="modal-body">
-        ¿Estás seguro de que deseas eliminar tu cuenta? Esta acción no se puede deshacer.
-      </div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-        <form method="post" action="{% url 'delete_account' %}">
-          {% csrf_token %}
-          <button type="submit" class="btn btn-danger">Eliminar Cuenta</button>
-        </form>
-      </div>
+      <form method="post" action="{% url 'delete_account' %}">
+        {% csrf_token %}
+        <div class="modal-body">
+          <div class="alert alert-warning small mb-3">
+            <i class="bi bi-info-circle-fill me-1"></i>
+            Tu solicitud será revisada por el equipo de administración para verificar que no existan entregas activas, reportes pendientes ni sanciones en curso antes de eliminar definitivamente tus datos.
+          </div>
+
+          <div class="mb-3">
+            <label for="motivo_eliminacion" class="form-label fw-semibold">Motivo de la solicitud <span class="text-danger">*</span></label>
+            <textarea
+              class="form-control"
+              id="motivo_eliminacion"
+              name="motivo"
+              rows="3"
+              minlength="10"
+              maxlength="1000"
+              placeholder="Ej: Egresé de INACAP y ya no utilizaré la plataforma..."
+              required></textarea>
+            <div class="form-text">Mínimo 10 caracteres.</div>
+          </div>
+
+          <div class="mb-1">
+            <label for="password_confirm_delete" class="form-label fw-semibold">Confirma tu contraseña <span class="text-danger">*</span></label>
+            <input
+              type="password"
+              class="form-control"
+              id="password_confirm_delete"
+              name="password"
+              autocomplete="current-password"
+              placeholder="Ingresa tu contraseña actual"
+              required>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+          <button type="submit" class="btn btn-danger fw-semibold">
+            <i class="bi bi-send-fill me-1"></i>Enviar Solicitud
+          </button>
+        </div>
+      </form>
     </div>
   </div>
 </div>
+{% endif %}
 
 {% endblock %}
