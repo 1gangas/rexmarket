@@ -75,7 +75,7 @@ ESTADOS_PEDIDO_CERRADOS = ['completado', 'cancelado_inasistencia', 'rechazado', 
 TRANSICIONES_TRACKING_VALIDAS = {
     'acordado': ('en_camino',),
     'en_camino': ('en_camino', 'en_sitio'),
-    'en_sitio': ('en_sitio',),
+    'en_sitio': ('en_camino', 'en_sitio'),
 }
 
 VERIFICATION_CODE_TTL_MINUTES = 15
@@ -5162,27 +5162,24 @@ def actualizar_estado_tracking(request, conversation_id):
 
         es_comprador = (request.user == pedido.comprador)
         user_camino_key = f"pedido_en_camino_{pedido.id}_{request.user.id}"
+        ya_en_sitio = pedido.comprador_en_sitio if es_comprador else pedido.vendedor_en_sitio
+        if ya_en_sitio:
+            return JsonResponse({'status': 'ok', 'pedido': serializar_pedido(pedido, request.user.id)})
 
+        confirmo_camino = bool(cache.get(user_camino_key)) or Message.objects.filter(
+            conversation=conversation,
+            sender=request.user,
+            content=MENSAJE_TRACKING_CAMINO,
+            timestamp__gte=pedido.fecha_creacion
+        ).exists()
         if nuevo_estado == 'en_camino':
-            ya_camino = bool(cache.get(user_camino_key))
-            if ya_camino and pedido.estado in ('en_camino', 'en_sitio'):
+            if confirmo_camino:
                 return JsonResponse({'status': 'ok', 'pedido': serializar_pedido(pedido, request.user.id)})
             cache.set(user_camino_key, True, timeout=86400)
             if pedido.estado == 'acordado':
                 pedido.estado = 'en_camino'
 
         elif nuevo_estado == 'en_sitio':
-            ya_en_sitio = pedido.comprador_en_sitio if es_comprador else pedido.vendedor_en_sitio
-            if ya_en_sitio:
-                return JsonResponse({'status': 'ok', 'pedido': serializar_pedido(pedido, request.user.id)})
-
-            confirmo_camino = bool(cache.get(user_camino_key)) or Message.objects.filter(
-                conversation=conversation,
-                sender=request.user,
-                content=MENSAJE_TRACKING_CAMINO,
-                timestamp__gte=pedido.fecha_creacion
-            ).exists()
-
             if not confirmo_camino:
                 return JsonResponse({
                     'error': 'Debes confirmar primero que vas en camino ("Voy en camino") antes de marcar llegada al punto.'

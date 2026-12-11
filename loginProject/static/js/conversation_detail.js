@@ -32,11 +32,14 @@
     let envioMensajeEnCurso = false;
     let chatSocket = null;
     let reconnectAttempts = 0;
+    let reconnectTimer = null;
     let usuarioSuspendido = false;
 
     function manejarSuspension(mensaje) {
         if (usuarioSuspendido) return;
         usuarioSuspendido = true;
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
         if (chatSocket) {
             try {
                 chatSocket.close();
@@ -1057,18 +1060,24 @@
     }
 
     function conectarChatWebSocket() {
-        if (usuarioSuspendido) return;
-        const wsScheme = window.location.protocol === 'https:' ? 'wss' : 'ws';
-        chatSocket = new WebSocket(`${wsScheme}://${window.location.host}/ws/chat/${conversationId}/`);
+        if (usuarioSuspendido || chatSocket) return;
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
 
-        chatSocket.onopen = function () {
+        const wsScheme = window.location.protocol === 'https:' ? 'wss' : 'ws';
+        const socket = new WebSocket(`${wsScheme}://${window.location.host}/ws/chat/${conversationId}/`);
+        chatSocket = socket;
+
+        socket.onopen = function () {
+            const reconectado = reconnectAttempts > 0;
             reconnectAttempts = 0;
+            if (reconectado) loadMessages();
             if (!esAuditoriaAdmin) {
-                chatSocket.send(JSON.stringify({ action: 'mark_as_read' }));
+                socket.send(JSON.stringify({ action: 'mark_as_read' }));
             }
         };
 
-        chatSocket.onmessage = function (e) {
+        socket.onmessage = function (e) {
             let data;
             try {
                 data = JSON.parse(e.data);
@@ -1084,7 +1093,7 @@
             if (data.type === 'status') {
                 if (!esAuditoriaAdmin && data.user_id !== userId) {
                     if (data.status === 'ping') {
-                        chatSocket.send(JSON.stringify({ action: 'reply_status' }));
+                        socket.send(JSON.stringify({ action: 'reply_status' }));
                         return;
                     }
                     const statusElement = document.getElementById('user-status');
@@ -1094,7 +1103,7 @@
                             statusElement.classList.replace('text-white-50', 'text-white');
                             statusElement.classList.add('fw-bold');
                             if (data.is_new) {
-                                chatSocket.send(JSON.stringify({ action: 'reply_status' }));
+                                socket.send(JSON.stringify({ action: 'reply_status' }));
                             }
                         } else {
                             statusElement.classList.replace('text-white', 'text-white-50');
@@ -1118,11 +1127,12 @@
             }
         };
 
-        chatSocket.onclose = function () {
+        socket.onclose = function () {
+            chatSocket = null;
             if (usuarioSuspendido) return;
             const delay = Math.min(1000 * Math.pow(2, reconnectAttempts), 15000);
             reconnectAttempts++;
-            setTimeout(conectarChatWebSocket, delay);
+            reconnectTimer = setTimeout(conectarChatWebSocket, delay);
         };
     }
 
@@ -1312,5 +1322,6 @@
     }
 
     loadMessages();
+    window.addEventListener('online', conectarChatWebSocket);
     conectarChatWebSocket();
 })();
